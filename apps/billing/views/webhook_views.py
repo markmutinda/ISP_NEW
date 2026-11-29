@@ -33,6 +33,24 @@ from apps.core.models import Tenant
 logger = logging.getLogger(__name__)
 
 
+def _phone_variants(raw):
+    """
+    Return every stored-format variant of a phone-number-looking BillRefNumber,
+    or [] if the ref doesn't look like a phone number.
+    Exact `IN` lookup, so no LIKE/endswith scans.
+    """
+    digits = re.sub(r'\D', '', raw or '')
+    if len(digits) == 12 and digits.startswith('254'):
+        core = digits[3:]
+    elif len(digits) == 10 and digits.startswith('0'):
+        core = digits[1:]
+    elif len(digits) == 9:
+        core = digits
+    else:
+        return []
+    return [f'+254{core}', f'254{core}', f'0{core}', core]
+
+
 # ═══════════════════════════════════════════════════════════════════
 # ENHANCED M-PESA C2B WEBHOOK WITH PLAN-QUANTITY CALCULATION
 # ═══════════════════════════════════════════════════════════════════
@@ -349,43 +367,65 @@ class MpesaC2BWebhookView(APIView):
                 try:
                     with transaction.atomic():
                         # ═══════════════════════════════════════════════════════════════
-                        # FIND SERVICE CONNECTION — case-insensitive matching
+                        # FIND SERVICE CONNECTION — billing account → RADIUS username → phone
                         # ═══════════════════════════════════════════════════════════════
                         _svc_qs = ServiceConnection.objects.select_related(
                             'customer', 'plan', 'pppoe_user', 'hotspot_user'
                         )
-                        # Fast path: exact match (uses the existing indexes) on upper OR as-typed
+                        is_portal_ref = bool(re.fullmatch(r"(PP|HP)\d+", bill_ref))
+                        matched_via = None
+
+                        # 1) Billing / M-Pesa account number (exact, indexed), then case-insensitive
                         service = _svc_qs.filter(
                             models.Q(billing_account_number__in=[bill_ref, raw_bill_ref]) |
                             models.Q(mpesa_account_number__in=[bill_ref, raw_bill_ref])
                         ).first()
-                        # Slow path only on a miss: case-insensitive (covers stored "qywyw" vs paid "QYWYW" and mixed case)
                         if not service:
                             service = _svc_qs.filter(
                                 models.Q(billing_account_number__iexact=bill_ref) |
                                 models.Q(mpesa_account_number__iexact=bill_ref)
                             ).first()
+                        if service:
+                            matched_via = 'billing_account'
 
-                        # ── Fallback: customer typed their RADIUS (PPPoE) username as the paybill account ──
-                        # Billing account number always wins (checked above). Only runs on a miss.
-                        # Skip refs that are portal/hotspot STK markers (PP123 / HP123), handled further down.
-                        if not service and not re.fullmatch(r"(PP|HP)\d+", bill_ref):
+                        # 2) Fallback: RADIUS (PPPoE) username
+                        if not service and not is_portal_ref:
                             _uname_variants = list({bill_ref, raw_bill_ref, raw_bill_ref.lower()})
-                            _uname_qs = _svc_qs.filter(
+                            service = _svc_qs.filter(
                                 customer__radius_credentials__username__in=_uname_variants
-                            ).exclude(status='TERMINATED')
-                            # Fast path: exact match on the unique-indexed username column
-                            service = _uname_qs.order_by('-created_at').first()
-                            # Slow path only on a miss: case-insensitive (mixed-case usernames)
+                            ).exclude(status='TERMINATED').order_by('-created_at').first()
                             if not service:
                                 service = _svc_qs.filter(
                                     customer__radius_credentials__username__iexact=bill_ref
                                 ).exclude(status='TERMINATED').order_by('-created_at').first()
                             if service:
-                                logger.info(
-                                    f"C2B {trans_id}: matched via RADIUS username '{bill_ref}' "
-                                    f"-> customer {service.customer_id}"
+                                matched_via = 'radius_username'
+
+                        # 3) Fallback: customer's phone number (any format)
+                        # Parent accounts only: child accounts share the parent's phone,
+                        # so they must be paid via their own suffixed billing account.
+                        if not service and not is_portal_ref:
+                            _phones = _phone_variants(raw_bill_ref)
+                            if _phones:
+                                service = (
+                                    _svc_qs.filter(
+                                        customer__user__phone_number__in=_phones,
+                                        customer__parent__isnull=True,
+                                        auth_connection_type__in=['PPPOE', 'STATIC'],
+                                        plan__isnull=False,
+                                    )
+                                    .exclude(status__in=['TERMINATED', 'CANCELLED'])
+                                    .order_by('status', '-created_at')  # ACTIVE first, then newest
+                                    .first()
                                 )
+                                if service:
+                                    matched_via = 'phone_number'
+
+                        if service:
+                            logger.info(
+                                f"C2B {trans_id}: matched service {service.id} "
+                                f"(customer {service.customer_id}) via {matched_via}"
+                            )
 
                         hotspot_session = None
                         if not service:
@@ -622,7 +662,7 @@ class MpesaC2BWebhookView(APIView):
 
                         # --- PLAN-BASED QUANTITY RENEWAL ---
                         from apps.radius.models import CustomerRadiusCredentials
-                        radius_cred = CustomerRadiusCredentials.objects.filter(customer=customer).first()
+                        radius_cred = CustomerRadiusCredentials.objects.select_for_update().filter(customer=customer).first()
                         current_expiry = radius_cred.expiration_date if radius_cred else None
                         original_plan_id = service.plan_id  
 
@@ -723,26 +763,26 @@ class MpesaC2BWebhookView(APIView):
                                 service.upload_speed = matched_plan.upload_speed or service.upload_speed
                                 service.save(update_fields=['plan', 'monthly_price', 'download_speed', 'upload_speed'])
 
-                            self.trigger_mikrotik_reactivation(service)
-                            
-                            # ============================================================
-                            # FIX: Use only pppoe_renewal (which now checks pppoe_payment_confirmation)
-                            # No duplicate SMS calls here - the renewal method handles the merged notification
-                            # ============================================================
-                            try:
-                                from apps.messaging.services.notification_sender import SMSNotifier
-                                # The pppoe_renewal method now checks pppoe_payment_confirmation toggle
-                                # Pass the M-Pesa transaction ID as reference so it appears in the SMS
-                                SMSNotifier.pppoe_renewal(
-                                    customer=customer,
-                                    plan_name=matched_plan.name if matched_plan else '',
-                                    expires_at=new_expiry,
-                                    reference=trans_id,  # <-- ADDED: Pass M-Pesa transaction ID as reference
-                                    schema_name=target_tenant_schema
-                                )
-                                logger.info(f"PPPoE renewal SMS sent to customer {customer.id} with reference {trans_id}")
-                            except Exception as e:
-                                logger.warning(f"PPPoE renewal SMS failed for customer {customer.id}: {e}")
+                            _post = dict(
+                                tenant_schema=target_tenant_schema,
+                                customer_id=customer.id,
+                                plan_name=matched_plan.name if matched_plan else '',
+                                expires_at_iso=new_expiry.isoformat() if new_expiry else None,
+                                reference=trans_id,
+                                send_sms=True,
+                                kick_username=radius_cred.username if radius_cred else None,
+                                nas_ip=None,
+                            )
+
+                            def _dispatch_post_renewal(_p=_post):
+                                # Never let a broker hiccup turn a successful activation into a "failed" one
+                                try:
+                                    from apps.billing.tasks import post_renewal_actions
+                                    post_renewal_actions.delay(**_p)
+                                except Exception:
+                                    logger.warning("Could not queue post-renewal actions", exc_info=True)
+
+                            transaction.on_commit(_dispatch_post_renewal)
                         else:
                             # ============================================================
                             # FIX 3: UNMATCHED AMOUNT — flag clearly for manual reconciliation
