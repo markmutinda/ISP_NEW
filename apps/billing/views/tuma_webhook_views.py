@@ -235,8 +235,18 @@ class TumaWebhookView(APIView):
 
                 # Update Tuma specifics with callback data
                 payment.tuma_callback_payload = data
-                payment.tuma_result_code = result_code
-                payment.tuma_result_desc = data.get("result_desc", "")
+
+                # Daraja occasionally sends string error codes (e.g. "SVC0001") instead of ints.
+                # tuma_result_code is an IntegerField, so store only numeric codes there and
+                # keep the raw code visible in the description for debugging.
+                _raw_code = str(result_code).strip() if result_code is not None else ""
+                _is_numeric = _raw_code.lstrip("-").isdigit()
+                payment.tuma_result_code = int(_raw_code) if _is_numeric else None
+
+                _desc = data.get("result_desc", "") or ""
+                if _raw_code and not _is_numeric:
+                    _desc = f"[{_raw_code}] {_desc}".strip()
+                payment.tuma_result_desc = _desc
                 payment.tuma_status = data.get("status", "").lower()
 
                 # ============================================================
