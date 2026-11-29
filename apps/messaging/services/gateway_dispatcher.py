@@ -359,10 +359,13 @@ class BlessedTextsBackend:
     BASE_URL = 'https://sms.blessedtexts.com/api/sms/v1'
 
     def __init__(self, api_key: str, sender_id: str = '', **kw):
-        self.api_key = api_key
-        self.sender_id = sender_id
+        self.api_key = (api_key or '').strip()
+        self.sender_id = (sender_id or '').strip()
 
     def send(self, to: str, message: str) -> Tuple[bool, str, Decimal]:
+        if not self.sender_id:
+            raise RuntimeError("BlessedTexts Sender ID is not set. Add it in SMS > Gateway.")
+
         # BlessedTexts accepts 254XXXXXXXXX format (no leading +)
         phone = to.lstrip('+')
 
@@ -377,23 +380,27 @@ class BlessedTextsBackend:
             headers={'Content-Type': 'application/json', 'Accept': 'application/json'},
             timeout=20,
         )
-        resp.raise_for_status()
-        data = resp.json()
 
-        # Response is a list; first item contains the result
-        result = data[0] if isinstance(data, list) else data
+        # Read the body BEFORE judging the HTTP status: 4xx responses carry the real reason.
+        try:
+            data = resp.json()
+        except ValueError:
+            raise RuntimeError(
+                f"BlessedTexts returned non-JSON (HTTP {resp.status_code}): {(resp.text or '')[:200]!r}"
+            )
+
+        result = data[0] if isinstance(data, list) and data else data
+        if not isinstance(result, dict):
+            raise RuntimeError(f"BlessedTexts unexpected response (HTTP {resp.status_code}): {str(data)[:200]}")
 
         if str(result.get('status_code')) == '1000':
-            msg_id = str(result.get('message_id', ''))
-            cost = Decimal(str(result.get('message_cost', '0')))
-            return True, msg_id, cost
+            return True, str(result.get('message_id', '')), Decimal(str(result.get('message_cost', '0')))
 
-        # Map known error codes to readable messages
         ERROR_CODES = {
             '1001': 'Missing API Key',
             '1002': 'Invalid API Key',
             '1003': 'Missing Sender ID',
-            '1004': 'Invalid Sender ID',
+            '1004': 'Invalid Sender ID (not assigned to this BlessedTexts account)',
             '1005': 'Missing Message',
             '1006': 'Missing Phone number',
             '1007': 'Invalid Phone number format',
@@ -401,8 +408,20 @@ class BlessedTextsBackend:
             '1009': 'Insufficient SMS credits',
         }
         code = str(result.get('status_code', ''))
-        err = ERROR_CODES.get(code, result.get('status_desc', f'Error code {code}'))
-        raise RuntimeError(err)
+        if code in ERROR_CODES:
+            raise RuntimeError(f"BlessedTexts: {ERROR_CODES[code]}")
+
+        # Validation-style errors (HTTP 422): {"message": "...", "errors": {"field": ["..."]}}
+        errors = result.get('errors')
+        if isinstance(errors, dict) and errors:
+            detail = '; '.join(
+                f"{k}: {', '.join(v) if isinstance(v, list) else v}" for k, v in errors.items()
+            )
+            raise RuntimeError(f"BlessedTexts: {detail}")
+
+        raise RuntimeError(
+            f"BlessedTexts: {result.get('status_desc') or result.get('message') or f'HTTP {resp.status_code}'}"
+        )
 
     def get_balance(self) -> Dict[str, Any]:
         resp = requests.post(
