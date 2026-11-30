@@ -582,6 +582,8 @@ IOTEC_API_BASE_URL = os.getenv('IOTEC_API_BASE_URL', 'https://pay.iotec.io')
 IOTEC_TOKEN_URL = os.getenv('IOTEC_TOKEN_URL', 'https://id.iotec.io/connect/token')
 IOTEC_TOKEN_SCOPE = os.getenv('IOTEC_TOKEN_SCOPE', '')          # leave blank unless iotec requires a scope
 IOTEC_ENCRYPTION_KEY = os.getenv('IOTEC_ENCRYPTION_KEY', '')    # Fernet key; falls back to a SECRET_KEY-derived key
+# SmartOLT API key encryption (per-tenant at rest). Falls back to a SECRET_KEY-derived key when blank.
+SMARTOLT_ENCRYPTION_KEY = os.environ.get('SMARTOLT_ENCRYPTION_KEY', '')
 
 # NETILY SYSTEM PAYMENT SIMULATOR
 # Disabled by default and isolated from subscription/payment ledgers.
