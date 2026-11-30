@@ -311,6 +311,17 @@ class CompanyContextMiddleware(MiddlewareMixin):
         return None
 
 
+_SENSITIVE = {'password', 'new_password', 'current_password', 'api_key', 'secret',
+              'client_secret', 'token', 'pin', 'current_pin', 'otp_code'}
+
+def _redact(obj):
+    if isinstance(obj, dict):
+        return {k: ('***' if str(k).lower() in _SENSITIVE else _redact(v)) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_redact(i) for i in obj]
+    return obj
+
+
 class AuditLogMiddleware(MiddlewareMixin):
     """
     Middleware to log authenticated user actions.
@@ -363,7 +374,7 @@ class AuditLogMiddleware(MiddlewareMixin):
                 try:
                     body = request.body.decode('utf-8')
                     if body:
-                        changes = json.loads(body)
+                        changes = _redact(json.loads(body))
                 except Exception:
                     changes = {'data': 'Unable to parse'}
 

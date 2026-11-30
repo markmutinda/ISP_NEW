@@ -5,9 +5,7 @@ from .ip_binding_models import IPBinding  # NEW: Import IPBinding
 from .access_point_models import AccessPoint  # NEW: Import AccessPoint
 from .load_balance_models import RouterLoadBalance  # NEW: Load balancing config (multi-WAN)
 
-from .olt_models import (
-    OLTDevice, OLTPort, PONPort, ONUDevice, OLTConfig
-)
+from .smartolt_models import SmartOLTConfig
 
 from .tr069_models import (
     CPEDevice, TR069Parameter, TR069Session, ACSConfiguration
@@ -32,7 +30,7 @@ __all__ = [
     'IPBinding',                                 # NEW
     'AccessPoint',                               # NEW - Access Point model
     'RouterLoadBalance',                         # NEW - Multi-WAN load balancing
-    'OLTDevice', 'OLTPort', 'PONPort', 'ONUDevice', 'OLTConfig',
+    'SmartOLTConfig',
     'CPEDevice', 'TR069Parameter', 'TR069Session', 'ACSConfiguration',
     'MikrotikInterface', 'HotspotUser', 'PPPoEUser', 'MikrotikQueue',
     'IPPool', 'IPAddress', 'DHCPRange', 'Subnet', 'VLAN'

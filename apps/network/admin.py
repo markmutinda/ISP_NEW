@@ -5,7 +5,6 @@ from django.utils.html import format_html
 
 from .models import (
     Router, RouterEvent, MikrotikInterface, HotspotUser, PPPoEUser, MikrotikQueue,
-    OLTDevice, OLTPort, PONPort, ONUDevice, OLTConfig,
     ACSConfiguration, CPEDevice, TR069Parameter, TR069Session,
     Subnet, VLAN, IPPool, IPAddress, DHCPRange,
 )
@@ -93,56 +92,6 @@ class MikrotikQueueAdmin(admin.ModelAdmin):
     list_display = ('queue_name', 'router', 'queue_type', 'target', 'max_limit', 'disabled')
     list_filter = ()
     search_fields = ('queue_name', 'target', 'router__name')
-
-
-# ================================
-#          OLT ADMIN SECTION
-# ================================
-
-@admin.register(OLTDevice)
-class OLTDeviceAdmin(admin.ModelAdmin):
-    list_display = ('name', 'vendor', 'ip_address', 'status', 'last_sync')
-    list_filter = ('vendor', 'status')
-    search_fields = ('name', 'hostname', 'ip_address', 'serial_number')
-    readonly_fields = ('created_at', 'updated_at')
-
-
-@admin.register(OLTPort)
-class OLTPortAdmin(admin.ModelAdmin):
-    list_display = ('port_number', 'olt', 'port_type', 'admin_state', 'operational_state')
-    list_filter = ('port_type', 'admin_state', 'operational_state')
-    search_fields = ('port_number', 'olt__name')
-
-
-@admin.register(PONPort)
-class PONPortAdmin(admin.ModelAdmin):
-    list_display = ('pon_index', 'olt_port', 'pon_type', 'status', 'registered_onus', 'total_onus')
-    list_filter = ('pon_type', 'status')
-    search_fields = ('pon_index', 'olt_port__port_number')
-
-
-@admin.register(ONUDevice)
-class ONUDeviceAdmin(admin.ModelAdmin):
-    list_display = ('serial_number_short', 'pon_port', 'status', 'rx_power', 'tx_power', 'customer')
-    list_filter = ('status', 'onu_type', 'pon_port')
-    search_fields = ('serial_number', 'mac_address', 'service_connection__customer__full_name')
-
-    def serial_number_short(self, obj):
-        return obj.serial_number[:8] + '...' if len(obj.serial_number) > 8 else obj.serial_number
-    serial_number_short.short_description = 'Serial'
-
-    def customer(self, obj):
-        if obj.service_connection and obj.service_connection.customer:
-            return obj.service_connection.customer.full_name
-        return 'Unassigned'
-    customer.short_description = 'Customer'
-
-
-@admin.register(OLTConfig)
-class OLTConfigAdmin(admin.ModelAdmin):
-    list_display = ('olt', 'config_type', 'version', 'is_active', 'applied_by', 'applied_date')
-    list_filter = ('config_type', 'is_active', 'olt')
-    search_fields = ('olt__name', 'version')
 
 
 # ================================
@@ -252,4 +201,3 @@ class DHCPRangeAdmin(admin.ModelAdmin):
     list_display = ('name', 'ip_pool', 'start_ip', 'end_ip', 'lease_time', 'is_active')
     list_filter = ('is_active', 'ip_pool')
     search_fields = ('name', 'start_ip', 'end_ip')
-

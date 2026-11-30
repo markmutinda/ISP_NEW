@@ -45,13 +45,12 @@ from apps.network.views.ipam_views import (
     DHCPRangeViewSet,
 )
 
-# ===== OLT =====
-from apps.network.views.olt_views import (
-    OLTDeviceViewSet,
-    OLTPortViewSet,
-    PONPortViewSet,
-    ONUDeviceViewSet,
-    OLTConfigViewSet,
+# ===== SmartOLT =====
+from apps.network.views.smartolt_views import (
+    SmartOLTConfigView, SmartOLTOverviewView, SmartOLTPonPortsView, SmartOLTOutagesView,
+    SmartOLTOnuListView, SmartOLTUnconfiguredView, SmartOLTAuthorizeView,
+    SmartOLTOnuDetailView, SmartOLTOnuActionView, SmartOLTSpeedProfileView,
+    SmartOLTReferenceView,
 )
 
 # ===== TR-069 =====
@@ -80,11 +79,6 @@ router.register(r'vlans', VLANViewSet)
 router.register(r'ip-pools', IPPoolViewSet)
 router.register(r'ip-addresses', IPAddressViewSet)
 router.register(r'dhcp-ranges', DHCPRangeViewSet)
-router.register(r'olts', OLTDeviceViewSet)
-router.register(r'olt-ports', OLTPortViewSet)
-router.register(r'pon-ports', PONPortViewSet)
-router.register(r'onus', ONUDeviceViewSet)
-router.register(r'olt-configs', OLTConfigViewSet)
 router.register(r'acs-configs', ACSConfigurationViewSet)
 router.register(r'cpe-devices', CPEDeviceViewSet)
 router.register(r'tr069-parameters', TR069ParameterViewSet)
@@ -164,6 +158,19 @@ urlpatterns = [
     # ─── IP Binding Endpoints ───
     # Router known hosts (DHCP + ARP) for IP binding picker
     path('routers/<int:router_id>/known-hosts/', RouterKnownHostsView.as_view(), name='router-known-hosts'),
+
+    # ─── SmartOLT ───
+    path('smartolt/config/', SmartOLTConfigView.as_view(), name='smartolt-config'),
+    path('smartolt/overview/', SmartOLTOverviewView.as_view(), name='smartolt-overview'),
+    path('smartolt/reference/', SmartOLTReferenceView.as_view(), name='smartolt-reference'),
+    path('smartolt/outages/', SmartOLTOutagesView.as_view(), name='smartolt-outages'),
+    path('smartolt/olts/<str:olt_id>/pon-ports/', SmartOLTPonPortsView.as_view(), name='smartolt-pon-ports'),
+    path('smartolt/onus/', SmartOLTOnuListView.as_view(), name='smartolt-onus'),
+    path('smartolt/onus/unconfigured/', SmartOLTUnconfiguredView.as_view(), name='smartolt-unconfigured'),
+    path('smartolt/onus/authorize/', SmartOLTAuthorizeView.as_view(), name='smartolt-authorize'),
+    path('smartolt/onus/<str:external_id>/speed-profile/', SmartOLTSpeedProfileView.as_view(), name='smartolt-speed'),
+    path('smartolt/onus/<str:external_id>/<str:action>/', SmartOLTOnuActionView.as_view(), name='smartolt-onu-action'),
+    path('smartolt/onus/<str:external_id>/', SmartOLTOnuDetailView.as_view(), name='smartolt-onu-detail'),
     
     # DRF Router URLs
     path('', include(router.urls)),
