@@ -807,7 +807,7 @@ class GlobalSystemSettingsSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Choose a supported appearance font.")
         return normalized
 
-    VALID_CUSTOMER_PORTAL_THEMES = {"classic", "midnight", "sunrise", "forest", "aurora"}
+    VALID_CUSTOMER_PORTAL_THEMES = {"classic", "midnight", "sunrise", "forest", "aurora", "yuletide", "snowfall"}
 
     def validate_customer_portal_theme(self, value):
         normalized = (value or "classic").strip().lower()
