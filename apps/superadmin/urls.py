@@ -19,6 +19,7 @@ from apps.core.registration_activation_views import (
 from . import views
 from .financial_csv import FinancialCSVView
 from . import support_views
+from . import wrapped_views
 from .tenant_insights import TenantInsightsView
 from .tenant_staff import TenantStaffView, TenantStaffPasswordResetView
 from apps.core.views_support import SuperadminSupportChatConversationDetailView, SuperadminSupportChatConversationListView
@@ -62,6 +63,7 @@ urlpatterns = [
     path("tenants/<uuid:pk>/insights/", TenantInsightsView.as_view(), name="tenant-insights"),
     path("tenants/<uuid:pk>/audit-log/", views.TenantAuditLogView.as_view(), name="tenant-audit-log"),
     path("tenants/<uuid:pk>/routers/", views.TenantRoutersView.as_view(), name="tenant-routers"),
+    path("tenants/<uuid:pk>/notification-contacts/", views.TenantNotificationContactsView.as_view(), name="tenant-notification-contacts"),
     path("tenants/<uuid:pk>/pppoe-users/", views.TenantPPPoEUsersView.as_view(), name="tenant-pppoe"),
     path("tenants/<uuid:pk>/hotspot-users/", views.TenantHotspotUsersView.as_view(), name="tenant-hotspot"),
     path("tenants/<uuid:pk>/inventory/", views.TenantInventoryView.as_view(), name="tenant-inventory"),
@@ -179,4 +181,9 @@ urlpatterns = [
     path("subscription-reminders/logs/", views.SubscriptionReminderLogListView.as_view(), name="subscription-reminder-logs"),
     path("subscription-reminders/send-now/", views.SubscriptionReminderTestSendView.as_view(), name="subscription-reminder-send-now"),
     path("subscription-reminders/send-manual/", views.SubscriptionReminderManualSendView.as_view(), name="subscription-reminder-send-manual"),
+
+    # Netily Wrapped
+    path("wrapped/settings/", wrapped_views.SuperadminWrappedSettingsView.as_view(), name="wrapped-settings"),
+    path("wrapped/<int:year>/platform/", wrapped_views.SuperadminWrappedPlatformView.as_view(), name="wrapped-platform"),
+    path("wrapped/<int:year>/tenants/<uuid:tenant_id>/", wrapped_views.SuperadminWrappedTenantView.as_view(), name="wrapped-tenant"),
 ]

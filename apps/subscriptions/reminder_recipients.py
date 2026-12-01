@@ -1,5 +1,6 @@
 """Resolve one tenant account owner for platform billing reminders."""
 
+import logging
 import re
 
 from django.db.models import Q
@@ -7,6 +8,7 @@ from django_tenants.utils import get_public_schema_name, schema_context
 
 from apps.core.models import AuditLog, User
 
+logger = logging.getLogger(__name__)
 
 SYSTEM_EMAILS = {'admin@netily.co.ke', 'admin@netily.io', 'billing@netily.io'}
 
@@ -83,3 +85,21 @@ def tenant_billing_recipients(tenant):
             Q(tenant_id=tenant.pk) | Q(tenant_id__isnull=True),
         ).filter(role__in=['admin', 'owner']).order_by('date_joined', 'pk'))
     return _select_recipient(tenant, signup_users, local_users)
+
+
+def with_extra_billing_contacts(tenant, owner_recipients):
+    """Owner recipients plus tenant notification contacts opted in to renewal reminders."""
+    from apps.core.models import TenantNotificationContact
+    from apps.core.notification_contacts import merge_extra_recipients
+    try:
+        with schema_context(get_public_schema_name()):
+            pairs = list(
+                TenantNotificationContact.objects
+                .filter(tenant_id=tenant.pk, receives_billing=True)
+                .order_by('kind', 'created_at')
+                .values_list('kind', 'value')
+            )
+    except Exception:
+        logger.exception('Could not load notification contacts for tenant %s', getattr(tenant, 'pk', None))
+        return list(owner_recipients)
+    return merge_extra_recipients(owner_recipients, pairs)

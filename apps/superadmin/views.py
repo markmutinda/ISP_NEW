@@ -2424,6 +2424,19 @@ class TenantAuditLogView(APIView):
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 
+class TenantNotificationContactsView(APIView):
+    """Read-only list of a tenant's notification contacts (owner default + extras)."""
+    permission_classes = SUPERADMIN_PERMS
+
+    def get(self, request, pk):
+        _ensure_public()
+        tenant = Tenant.objects.filter(pk=pk).exclude(schema_name__in=PROTECTED_SCHEMAS).first()
+        if not tenant:
+            return Response({"detail": "Tenant not found"}, status=status.HTTP_404_NOT_FOUND)
+        from apps.core.notification_contact_views import tenant_contact_payload
+        return Response(tenant_contact_payload(tenant))
+
+
 class TenantRoutersView(APIView):
     """List routers inside a tenant's schema."""
     permission_classes = SUPERADMIN_PERMS

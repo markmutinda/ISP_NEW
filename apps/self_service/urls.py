@@ -16,6 +16,10 @@ from .views import (
     PaymentRefreshStatusView,
     CustomerPaymentsListView,
     CustomerInvoicesView,
+    CustomerInvoiceDetailView,
+    CustomerInvoicePDFView,
+    CustomerNotificationsView,
+    CustomerNotificationsReadView,
     
     # Service Requests
     ServiceRequestListCreateView,
@@ -64,6 +68,12 @@ urlpatterns = [
     
     # Invoices
     path('invoices/', CustomerInvoicesView.as_view(), name='customer-invoices'),
+    path('invoices/<int:pk>/', CustomerInvoiceDetailView.as_view(), name='customer-invoice-detail'),
+    path('invoices/<int:pk>/pdf/', CustomerInvoicePDFView.as_view(), name='customer-invoice-pdf'),
+
+    # Portal notifications (invoice issued / reminders / paid)
+    path('notifications/', CustomerNotificationsView.as_view(), name='customer-notifications'),
+    path('notifications/read/', CustomerNotificationsReadView.as_view(), name='customer-notifications-read'),
     
     # Payments
     path('payments/', CustomerPaymentsListView.as_view(), name='customer-payments-list'),

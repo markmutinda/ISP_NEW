@@ -5,6 +5,7 @@ from .billing_models import (
     BillingCycle,
     Invoice,
     InvoiceItem,
+    InvoiceActivity,
 )
 
 from .payment_models import (
@@ -41,6 +42,7 @@ __all__ = [
     'BillingCycle',
     'Invoice',
     'InvoiceItem',
+    'InvoiceActivity',
     # Payments
     'InvoiceItemPayment',
     'Payment',

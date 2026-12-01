@@ -621,9 +621,22 @@ class MpesaC2BWebhookView(APIView):
                         last_name = data.get('LastName', '')
                         payer_full_name = f"{first_name} {last_name}".strip()
 
+                        # Settle the oldest open invoice by linking this payment to it. The
+                        # payment signal recalculates the invoice (amount paid, balance, PAID),
+                        # so no extra Payment rows are created per invoice.
+                        from apps.billing.models.billing_models import Invoice
+                        open_invoice = (
+                            Invoice.objects
+                            .filter(customer=service.customer,
+                                    status__in=['ISSUED', 'SENT', 'OVERDUE', 'PARTIAL'],
+                                    balance__gt=0)
+                            .order_by('due_date', 'id')
+                            .first()
+                        )
+
                         # FIX 4: Matched PPPoE-subscription branch - set service_type='PPPOE'
                         payment = Payment.objects.create(
-                            customer=service.customer, amount=amount, payment_method=method, status='COMPLETED',
+                            customer=service.customer, invoice=open_invoice, amount=amount, payment_method=method, status='COMPLETED',
                             transaction_id=trans_id, mpesa_receipt=trans_id, mpesa_phone=msisdn, payer_phone='',
                             payer_name=payer_full_name if payer_full_name else "M-Pesa User", mpesa_transaction=mpesa_txn,
                             payment_date=timezone.now(), schema_name=target_tenant_schema,
@@ -633,22 +646,8 @@ class MpesaC2BWebhookView(APIView):
                         mpesa_txn.payment = payment
                         mpesa_txn.save(update_fields=['payment'])
 
-                        # --- Apply to outstanding invoices ---
-                        from apps.billing.models.billing_models import Invoice
-                        pending_invoices = Invoice.objects.filter(
-                            customer=service.customer,
-                            status__in=['ISSUED', 'OVERDUE', 'PARTIAL'],
-                            balance__gt=0
-                        ).order_by('due_date')
-
-                        remaining_amount = amount
-                        for invoice in pending_invoices:
-                            if remaining_amount <= 0:
-                                break
-                            apply = min(remaining_amount, invoice.balance)
-                            invoice.add_payment(apply, method)
-                            remaining_amount -= apply
-                            logger.info(f"Applied {apply} to invoice {invoice.invoice_number}")
+                        if open_invoice:
+                            logger.info(f"C2B {trans_id} settled invoice {open_invoice.invoice_number}")
 
                         # Update customer outstanding balance
                         customer = service.customer

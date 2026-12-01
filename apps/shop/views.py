@@ -263,6 +263,16 @@ class AdminCategoryViewSet(viewsets.ModelViewSet):
     queryset = Category.objects.all()
     pagination_class = ShopPagination
 
+    def destroy(self, request, *args, **kwargs):
+        from django.db.models import ProtectedError
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            return Response(
+                {"detail": "This category still has products. Move or delete them first, or hide the category instead."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
 
 class AdminProductViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated, IsSuperAdmin]
@@ -357,3 +367,39 @@ class AdminOrderViewSet(viewsets.ReadOnlyModelViewSet):
             ).count(),
         })
         return Response(payload)
+
+
+class AdminShopImageUploadView(APIView):
+    """Upload a product or category photo for the shop. Superadmins only.
+
+    Accepts one image (JPEG, PNG or WebP, up to 5 MB) as multipart field "file",
+    verifies it really is an image, stores it under shop/products/ with a random
+    name and returns its absolute URL for the product's image field.
+    """
+    permission_classes = [IsAuthenticated, IsSuperAdmin]
+    MAX_BYTES = 5 * 1024 * 1024
+    FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
+
+    def post(self, request):
+        import uuid
+
+        from django.core.files.storage import default_storage
+        from PIL import Image, UnidentifiedImageError
+
+        upload = request.FILES.get("file")
+        if not upload:
+            return Response({"detail": "Choose an image to upload."}, status=status.HTTP_400_BAD_REQUEST)
+        if upload.size > self.MAX_BYTES:
+            return Response({"detail": "Images must be 5 MB or smaller."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            with Image.open(upload) as img:
+                img_format = img.format
+                img.verify()
+        except (UnidentifiedImageError, OSError, SyntaxError):
+            return Response({"detail": "That file is not a valid image."}, status=status.HTTP_400_BAD_REQUEST)
+        ext = self.FORMATS.get(img_format or "")
+        if not ext:
+            return Response({"detail": "Use a JPEG, PNG or WebP image."}, status=status.HTTP_400_BAD_REQUEST)
+        upload.seek(0)
+        name = default_storage.save(f"shop/products/{uuid.uuid4().hex}.{ext}", upload)
+        return Response({"url": request.build_absolute_uri(default_storage.url(name))}, status=status.HTTP_201_CREATED)

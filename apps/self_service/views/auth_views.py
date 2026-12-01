@@ -502,7 +502,13 @@ class AvailablePlansView(APIView):
             pass
         
         # Public, read-only: lets the customer portal theme itself before sign-in.
-        portal_theme = (getattr(settings_obj, 'customer_portal_theme', '') or 'classic')
+        from apps.core.seasonal import resolve_theme
+        portal_theme = resolve_theme(
+            getattr(settings_obj, 'customer_portal_theme', '') or 'classic',
+            getattr(settings_obj, 'customer_portal_holiday_theme', ''),
+            getattr(settings_obj, 'customer_portal_holiday_start', None),
+            getattr(settings_obj, 'customer_portal_holiday_end', None),
+        )
         if branding is not None:
             branding['portal_theme'] = portal_theme
 

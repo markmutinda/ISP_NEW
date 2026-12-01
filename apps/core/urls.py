@@ -5,6 +5,7 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 from . import views
+from .notification_contact_views import NotificationContactDetailView, NotificationContactListView
 from .views_support import SupportChatDemoView, TenantSupportChatCurrentView, TenantSupportChatMessagesView
 from .payment_method_pin_views import (
     PaymentMethodPinChangeView,
@@ -39,6 +40,8 @@ urlpatterns = [
     path('auth/change-password/', views.PasswordChangeView.as_view(), name='change-password'),
     path('settings/', views.GlobalSystemSettingsView.as_view(), name='system-settings'),
     path('branding/', views.TenantBrandingView.as_view(), name='tenant-branding'),
+    path('notification-contacts/', NotificationContactListView.as_view(), name='notification-contacts'),
+    path('notification-contacts/<uuid:pk>/', NotificationContactDetailView.as_view(), name='notification-contact-detail'),
 
     # Email verification
     path('auth/verify-email/<uuid:token>/', views.VerifyEmailView.as_view(), name='verify_email'),

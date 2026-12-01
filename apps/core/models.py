@@ -754,8 +754,19 @@ class GlobalSystemSettings(models.Model):
     # Appearance Settings
     appearance_font = models.CharField(max_length=40, default='outfit', blank=True)
 
-    # Customer (PPPoE) portal theme preset: classic | midnight | sunrise | forest | aurora
+    # Customer (PPPoE) portal theme preset: classic | midnight | sunrise | forest | aurora | yuletide | snowfall
     customer_portal_theme = models.CharField(max_length=32, default='classic', blank=True)
+    # Holiday theme booked for a date window; customer_portal_theme shows outside it
+    customer_portal_holiday_theme = models.CharField(max_length=32, blank=True, default='')
+    customer_portal_holiday_start = models.DateField(null=True, blank=True)
+    customer_portal_holiday_end = models.DateField(null=True, blank=True)
+    customer_portal_holiday_preset = models.CharField(max_length=20, blank=True, default='')
+
+    # Tenant AI assistant feature flag (per tenant; the global kill switch is a setting)
+    ai_assistant_enabled = models.BooleanField(default=True)
+
+    # Netily Wrapped (year in review) visible to account owners during its live window
+    wrapped_enabled = models.BooleanField(default=True)
 
     class Meta:
         app_label = 'core'
@@ -808,6 +819,33 @@ class GlobalRouterMap(models.Model):
     def schema_name(self):
         """Helper for FreeRADIUS dynamic queries"""
         return self.tenant.schema_name
+
+
+class TenantNotificationContact(models.Model):
+    """
+    Extra phone numbers / emails a tenant wants Netily to notify, on top of the
+    account owner. Lives in the public schema (always query it from there).
+    """
+    KIND_CHOICES = (('phone', 'Phone'), ('email', 'Email'))
+
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name='notification_contacts')
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    value = models.CharField(max_length=254, help_text="Normalised: 2547XXXXXXXX or lowercase email")
+    label = models.CharField(max_length=60, blank=True, default='')
+    receives_billing = models.BooleanField(default=True, help_text="Subscription renewal reminders")
+    receives_updates = models.BooleanField(default=True, help_text="New Netily product updates")
+    is_verified = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        app_label = 'core'
+        ordering = ['kind', 'created_at']
+        constraints = [
+            models.UniqueConstraint(fields=['tenant', 'kind', 'value'], name='uniq_tenant_notification_contact'),
+        ]
+
+    def __str__(self):
+        return f"{self.tenant_id} {self.kind}:{self.value}"
 
 
 class Changelog(models.Model):

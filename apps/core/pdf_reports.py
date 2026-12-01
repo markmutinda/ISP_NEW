@@ -148,9 +148,42 @@ def _load_logo(company):
         return None
 
 
-def get_company_profile(request):
-    company = getattr(request, 'company', None)
+def resolve_tenant_company(schema_name):
+    """(tenant, company) from the public schema, for work done outside a request (Celery)."""
+    try:
+        from django_tenants.utils import get_public_schema_name, schema_context
+        from apps.core.models import Tenant
+        with schema_context(get_public_schema_name()):
+            tenant = Tenant.objects.select_related('company').filter(schema_name=schema_name).first()
+            company = getattr(tenant, 'company', None) if tenant else None
+            if company is not None:
+                company.logo  # touch while in the public schema
+            return tenant, company
+    except Exception:
+        logger.warning('Could not resolve tenant company for %s', schema_name, exc_info=True)
+        return None, None
+
+
+def tenant_portal_url(schema_name=None, request=None):
+    """Base URL of the tenant's customer portal, e.g. https://pink4.netily.co.ke (or '')."""
+    try:
+        if request is not None:
+            return f"{'https' if request.is_secure() else 'http'}://{request.get_host()}"
+        from django_tenants.utils import get_public_schema_name, schema_context
+        from apps.core.models import Domain
+        with schema_context(get_public_schema_name()):
+            domain = (Domain.objects.filter(tenant__schema_name=schema_name)
+                      .order_by('-is_primary', 'id').values_list('domain', flat=True).first())
+        return f"https://{domain}" if domain else ''
+    except Exception:
+        logger.warning('Could not resolve portal URL for %s', schema_name, exc_info=True)
+        return ''
+
+
+def get_company_profile(request=None, company=None):
     if company is None:
+        company = getattr(request, 'company', None)
+    if company is None and request is not None:
         try:
             from apps.core.views import get_current_public_company_and_tenant
             company, _tenant = get_current_public_company_and_tenant(request)
@@ -401,12 +434,51 @@ class _NumberedCanvas(rl_canvas.Canvas):
         self.setFillColor(MUTED)
         self.drawString(MARGIN, 0.85 * cm, self.footer_text)
         self.drawRightString(w - MARGIN, 0.85 * cm, f"Page {self._pageNumber} of {total}")
+        _draw_powered_by(self, w / 2, 0.85 * cm)
         if self._pageNumber > 1:
             self.setFont('Helvetica-Bold', 8)
             self.setFillColor(INK)
             self.drawString(MARGIN, h - 1.0 * cm, self.running_title)
             self.line(MARGIN, h - 1.25 * cm, w - MARGIN, h - 1.25 * cm)
         self.restoreState()
+
+
+_NETILY_LOCKUP = None
+
+
+def _netily_lockup():
+    """ImageReader for the Netily (internetily) lockup, loaded once. None if missing."""
+    global _NETILY_LOCKUP
+    if _NETILY_LOCKUP is None:
+        import os
+        path = os.path.join(os.path.dirname(__file__), 'assets', 'internetily-lockup.png')
+        try:
+            _NETILY_LOCKUP = ImageReader(path)
+        except Exception:
+            logger.warning('Netily lockup missing at %s', path)
+            _NETILY_LOCKUP = False
+    return _NETILY_LOCKUP or None
+
+
+def _draw_powered_by(c, cx, baseline):
+    """'Powered by [Netily logo]' centred on the footer line."""
+    logo = _netily_lockup()
+    label = 'Powered by'
+    c.setFont('Helvetica', 7)
+    c.setFillColor(MUTED)
+    label_w = c.stringWidth(label, 'Helvetica', 7)
+    if logo is None:
+        text = f"{label} Netily"
+        c.drawCentredString(cx, baseline, text)
+        return
+    lw, lh = logo.getSize()
+    logo_h = 0.36 * cm
+    logo_w = logo_h * lw / lh
+    gap = 3
+    left = cx - (label_w + gap + logo_w) / 2
+    c.drawString(left, baseline, label)
+    # the wordmark's baseline sits ~22% up the artwork; align it with the text
+    c.drawImage(logo, left + label_w + gap, baseline - logo_h * 0.22, width=logo_w, height=logo_h, mask='auto')
 
 
 def build_pdf(story, *, title, prof, running_title=None):
@@ -417,7 +489,7 @@ def build_pdf(story, *, title, prof, running_title=None):
         title=title, author=prof['name'], creator='Netily',
     )
     stamp = timezone.localtime().strftime('%d %b %Y, %H:%M')
-    footer_value = f"{prof['name']}  |  Generated {stamp}"
+    footer_value = f"{clip(prof['name'], 40)}  |  Generated {stamp}"
     header_value = running_title or title
 
     class _Canvas(_NumberedCanvas):

@@ -1,0 +1,98 @@
+{% comment %}
+Customer-facing invoice email (issued / reminder / paid).
+Table layout + inline styles so it renders in Gmail, Outlook and phone mail apps.
+All text colours keep >= 4.5:1 contrast on their background (WCAG AA).
+{% endcomment %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{{ headline }}</title>
+</head>
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#334155;">
+<div style="display:none;max-height:0;overflow:hidden;">{{ preheader }}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:24px 12px;">
+<tr><td align="center">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;">
+
+    <!-- Brand bar -->
+    <tr><td style="padding:24px 32px 0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td style="font-size:16px;font-weight:700;color:#0f172a;">
+          {% if company_logo %}<img src="{{ company_logo }}" alt="{{ company_name }}" height="32" style="height:32px;vertical-align:middle;border:0;margin-right:8px;">{% endif %}{{ company_name }}
+        </td>
+        <td align="right" style="font-size:12px;color:#475569;">Invoice {{ invoice_number }}</td>
+      </tr></table>
+    </td></tr>
+
+    <!-- Headline -->
+    <tr><td style="padding:20px 32px 0;">
+      {% if tone == 'danger' %}
+      <span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#fee2e2;color:#991b1b;font-size:12px;font-weight:700;">{{ badge }}</span>
+      {% elif tone == 'success' %}
+      <span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#dcfce7;color:#166534;font-size:12px;font-weight:700;">{{ badge }}</span>
+      {% else %}
+      <span style="display:inline-block;padding:3px 10px;border-radius:999px;background:#dbeafe;color:#1e40af;font-size:12px;font-weight:700;">{{ badge }}</span>
+      {% endif %}
+      <h1 style="margin:12px 0 0;font-size:22px;line-height:1.3;color:#0f172a;">{{ headline }}</h1>
+    </td></tr>
+
+    <!-- Body -->
+    <tr><td style="padding:16px 32px 0;font-size:15px;line-height:1.65;">
+      <p style="margin:0 0 12px;">Hi {{ customer_name }},</p>
+      <p style="margin:0;">{{ intro }}</p>
+    </td></tr>
+
+    <!-- Amount panel -->
+    <tr><td style="padding:20px 32px 0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;">
+        <tr><td style="padding:18px 20px 6px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#475569;">{{ amount_label }}</td></tr>
+        <tr><td style="padding:0 20px 14px;font-size:30px;font-weight:800;color:#0f172a;">{{ currency }} {{ amount_display }}</td></tr>
+        <tr><td style="padding:0 20px 16px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;">
+            {% for label, value in rows %}
+            <tr>
+              <td style="padding:7px 0;border-top:1px solid #e2e8f0;color:#475569;">{{ label }}</td>
+              <td align="right" style="padding:7px 0;border-top:1px solid #e2e8f0;color:#0f172a;font-weight:600;">{{ value }}</td>
+            </tr>
+            {% endfor %}
+          </table>
+        </td></tr>
+      </table>
+    </td></tr>
+
+    {% if pay_lines %}
+    <!-- How to pay -->
+    <tr><td style="padding:20px 32px 0;">
+      <p style="margin:0 0 8px;font-size:13px;font-weight:700;color:#0f172a;">How to pay</p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;">
+        {% for label, value in pay_lines %}
+        <tr><td style="padding:4px 0;color:#475569;">{{ label }}</td><td align="right" style="padding:4px 0;color:#0f172a;font-weight:600;">{{ value }}</td></tr>
+        {% endfor %}
+      </table>
+    </td></tr>
+    {% endif %}
+
+    {% if cta_url %}
+    <tr><td align="center" style="padding:26px 32px 4px;">
+      <a href="{{ cta_url }}" style="display:inline-block;padding:13px 28px;background:#1d4ed8;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;font-size:15px;">{{ cta_label }}</a>
+    </td></tr>
+    {% endif %}
+
+    <tr><td style="padding:18px 32px 26px;font-size:13px;line-height:1.6;color:#475569;">
+      {% if attached %}The invoice PDF is attached for your records. {% endif %}{{ footnote }}
+    </td></tr>
+
+    <!-- Footer -->
+    <tr><td style="padding:16px 32px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:12px;color:#475569;" align="center">
+      {{ company_name }}{% if company_contact %} &middot; {{ company_contact }}{% endif %}<br>
+      <span style="display:inline-block;margin-top:8px;">Powered by
+        <img src="https://netily.co.ke/brand/internetily-lockup.png" alt="Netily" height="14" style="height:14px;vertical-align:middle;border:0;margin-left:3px;">
+      </span>
+    </td></tr>
+  </table>
+</td></tr>
+</table>
+</body>
+</html>

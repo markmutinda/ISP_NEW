@@ -195,70 +195,82 @@ def _send_customer_email(customer, template, subject, context):
         logger.error(f"Failed to send billing email to {email}: {e}")
 
 
+@shared_task(name='apps.billing.tasks.send_invoice_notifications', bind=True, max_retries=2)
+def send_invoice_notifications(self, invoice_id, schema_name, event='issued', channels=None,
+                               stage=None, actor_id=None, force=False):
+    """Deliver one invoice notification (SMS / email / portal) in the tenant's schema."""
+    from django_tenants.utils import schema_context
+
+    with schema_context(schema_name):
+        from apps.billing.models.billing_models import Invoice
+        from apps.billing.services.invoice_notifications import notify_invoice
+
+        invoice = (Invoice.objects.select_related('customer__user', 'plan', 'service_connection')
+                   .filter(pk=invoice_id).first())
+        if not invoice:
+            return {'skipped': 'invoice not found'}
+        if event in ('issued', 'reminder'):
+            if invoice.status in ('DRAFT', 'VOIDED', 'WRITTEN_OFF', 'PAID'):
+                return {'skipped': f'status {invoice.status}'}
+            if (invoice.total_amount or 0) <= 0:
+                # Totals are written just after the row is created; give it a moment once.
+                if self.request.retries < 1:
+                    raise self.retry(countdown=20)
+                return {'skipped': 'zero total'}
+
+        actor = None
+        if actor_id:
+            from apps.core.models import User
+            actor = User.objects.filter(pk=actor_id).first()
+        results = notify_invoice(invoice, event, channels, actor=actor, stage=stage, force=force)
+        return {'invoice': invoice_id, 'event': event, 'results': results}
+
+
 @shared_task(name='apps.billing.tasks.send_billing_reminder_emails')
 def send_billing_reminder_emails():
     """
-    Periodic task: Send payment reminder emails to customers with outstanding invoices.
-    Runs daily. Sends reminders for unpaid invoices that are issued or overdue.
+    Daily invoice reminder schedule (dunning) for unpaid invoices, per tenant settings:
+      N days before the due date, on the due date, then on the configured overdue days
+      (default 3 and 7). Each stage is sent at most once per invoice. Portal + email by
+      default; SMS only if the tenant switches reminder SMS on.
+    Also flips past-due invoices to OVERDUE so lists and the portal are accurate.
+    (Task name kept for the existing beat schedule.)
     """
     def _send_reminders(tenant):
-        from apps.billing.models.billing_models import Invoice
+        from apps.billing.models.billing_models import Invoice, InvoiceActivity, InvoiceSettings
+        from apps.billing.services.invoice_notifications import (
+            OPEN_STATUSES, notify_invoice, reminder_stage)
 
-        now = timezone.now()
-        reminders_sent = 0
+        today = timezone.localdate()
 
-        # Find unpaid ISSUED invoices
-        unpaid = Invoice.objects.filter(
-            status__in=['ISSUED', 'OVERDUE'],
-            customer__isnull=False,
-        ).select_related('customer__user')
+        # Keep overdue status honest even when nothing else saves the invoice
+        for inv in Invoice.objects.filter(status__in=('ISSUED', 'SENT', 'PARTIAL'), due_date__lt=today, balance__gt=0):
+            Invoice.objects.filter(pk=inv.pk).update(
+                status='OVERDUE', is_overdue=True, overdue_days=(today - inv.due_date).days)
 
-        for invoice in unpaid:
-            customer = invoice.customer
-            if not customer:
+        settings = InvoiceSettings.get_settings(tenant.schema_name)
+        if not settings.reminders_enabled:
+            return {'reminders_sent': 0, 'disabled': True}
+
+        sent = 0
+        open_invoices = (Invoice.objects.filter(status__in=OPEN_STATUSES, balance__gt=0, due_date__isnull=False)
+                         .select_related('customer__user', 'plan', 'service_connection'))
+        for invoice in open_invoices:
+            stage = reminder_stage(invoice, settings, today)
+            if not stage:
                 continue
-
-            days_overdue = 0
-            if invoice.due_date and invoice.due_date < now.date():
-                days_overdue = (now.date() - invoice.due_date).days
-
-            company_name = ''
+            if InvoiceActivity.objects.filter(invoice=invoice, event='reminder', metadata__stage=stage,
+                                              status='success').exists():
+                continue
             try:
-                company_name = tenant.company.name
-            except Exception:
-                company_name = tenant.schema_name
-
-            customer_name = ''
-            try:
-                customer_name = customer.full_name or customer.user.get_full_name()
-            except Exception:
-                customer_name = 'Customer'
-
-            context = {
-                'customer_name': customer_name,
-                'company_name': company_name,
-                'invoice_number': invoice.invoice_number or str(invoice.id),
-                'amount_due': f"{invoice.balance:,.2f}",
-                'due_date': invoice.due_date,
-                'days_overdue': days_overdue,
-                'plan_name': '',
-                'payment_link': '',
-            }
-
-            try:
-                _send_customer_email(
-                    customer=customer,
-                    template='emails/billing/payment_reminder.html',
-                    subject=f'Payment Reminder: Invoice #{invoice.invoice_number or invoice.id}',
-                    context=context,
-                )
-                reminders_sent += 1
+                results = notify_invoice(invoice, 'reminder', stage=stage)
+                sent += int(any(r['ok'] for r in results.values()))
             except Exception as e:
-                logger.error(f"Failed to send reminder for invoice {invoice.id}: {e}")
+                logger.error(f"Reminder failed for invoice {invoice.id}: {e}")
 
-        if reminders_sent:
-            logger.info(f"[{tenant.schema_name}] Sent {reminders_sent} billing reminder emails")
-        return {'reminders_sent': reminders_sent}
+        if sent:
+            logger.info(f"[{tenant.schema_name}] Sent {sent} invoice reminders")
+        return {'reminders_sent': sent}
 
     try:
         return _for_each_tenant(_send_reminders)
@@ -388,37 +400,41 @@ def auto_generate_pppoe_invoices():
             due_date = (cred.expiration_date or now).date()
 
             try:
-                invoice = Invoice.objects.create(
-                    customer=customer,
-                    billing_date=now.date(),
-                    due_date=due_date,
-                    status='ISSUED',
-                    service_connection=service,
-                    plan=plan,
-                    notes=f'Auto-generated for {plan.name} subscription renewal',
-                    service_period_start=now.date(),
-                    service_period_end=due_date,
-                )
+                # Atomic: the "new invoice" notification is queued on commit, so the
+                # customer never gets a message for an invoice whose total is still 0.
+                from django.db import transaction
+                with transaction.atomic():
+                    invoice = Invoice.objects.create(
+                        customer=customer,
+                        billing_date=now.date(),
+                        due_date=due_date,
+                        status='ISSUED',
+                        service_connection=service,
+                        plan=plan,
+                        notes=f'Auto-generated for {plan.name} subscription renewal',
+                        service_period_start=now.date(),
+                        service_period_end=due_date,
+                    )
 
-                InvoiceItem.objects.create(
-                    invoice=invoice,
-                    description=f'{plan.name} - Internet Subscription',
-                    quantity=1,
-                    unit_price=amount,
-                    tax_rate=Decimal('0'),
-                    tax_amount=Decimal('0'),
-                    total=amount,
-                    service_type='INTERNET',
-                    service_period_start=now.date(),
-                    service_period_end=due_date,
-                )
+                    InvoiceItem.objects.create(
+                        invoice=invoice,
+                        description=f'{plan.name} - Internet Subscription',
+                        quantity=1,
+                        unit_price=amount,
+                        tax_rate=Decimal('0'),
+                        tax_amount=Decimal('0'),
+                        total=amount,
+                        service_type='INTERNET',
+                        service_period_start=now.date(),
+                        service_period_end=due_date,
+                    )
 
-                # Recalculate totals
-                invoice.subtotal = amount
-                invoice.tax_amount = Decimal('0')
-                invoice.total_amount = amount
-                invoice.balance = amount
-                invoice.save()
+                    # Recalculate totals
+                    invoice.subtotal = amount
+                    invoice.tax_amount = Decimal('0')
+                    invoice.total_amount = amount
+                    invoice.balance = amount
+                    invoice.save()
 
                 generated += 1
                 logger.info(f"[{tenant.schema_name}] Auto-generated invoice {invoice.invoice_number} for {customer.customer_code}")

@@ -200,7 +200,27 @@ class CurrentSubscriptionView(FreshBillingResponseMixin, APIView):
                     data['trial_warning'] = "Please subscribe to continue using Netily."
                     data['access_restricted'] = True
                     data['activation_fee'] = str(subscription.plan.activation_fee)
-            
+
+                # Perpetual tenants (demo workspace) never expire: report a clean,
+                # permanently active state so the frontend shows no banner/lockout.
+                data['never_expires'] = bool(subscription.is_perpetual)
+                if data['never_expires']:
+                    from apps.subscriptions.perpetual import PERPETUAL_PERIOD_END
+                    for key in ('trial_message', 'trial_warning', 'activation_fee'):
+                        data.pop(key, None)
+                    data.update({
+                        'status': 'active',
+                        'is_active': True,
+                        'is_trial': False,
+                        'is_on_trial': False,
+                        'trial_expired': False,
+                        'access_restricted': False,
+                        'trial_ends_at': None,
+                        'cancel_at_period_end': False,
+                        'current_period_end': PERPETUAL_PERIOD_END.isoformat().replace('+00:00', 'Z'),
+                        'days_remaining': max(0, (PERPETUAL_PERIOD_END - timezone.now()).days),
+                    })
+
             return Response(data)
             
         except Exception as e:
@@ -306,7 +326,7 @@ class SubscriptionUsageView(FreshBillingResponseMixin, APIView):
                 warnings.append(f"You're using {routers_percent}% of your router limit")
         
         # Add trial warning if applicable
-        if subscription.trial_expired:
+        if subscription.trial_expired:  # always False for perpetual tenants
             warnings.insert(0, "Your free trial has expired. Please subscribe to continue.")
         elif subscription.is_on_trial and subscription.trial_days_remaining <= 3:
             warnings.insert(0, f"Trial ending in {subscription.trial_days_remaining} days. Subscribe now!")

@@ -439,7 +439,10 @@ class InvoiceViewSet(viewsets.ModelViewSet):
             return Invoice.objects.all()
         
         # django-tenants scopes automatically, no company filter needed
-        queryset = Invoice.objects.all().order_by('-created_at')
+        queryset = Invoice.objects.select_related('customer__user', 'plan').order_by('-created_at')
+        group = (self.request.query_params.get('status_group') or '').lower()
+        if group == 'unpaid':
+            queryset = queryset.filter(status__in=['ISSUED', 'SENT', 'PARTIAL'])
         
         # Customers can only see their own invoices
         if hasattr(user, 'customer_profile'):
@@ -453,6 +456,87 @@ class InvoiceViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
     
+    # ------------------------------------------------------------
+    # Customer delivery: send / resend, timeline, void
+    # ------------------------------------------------------------
+    @action(detail=True, methods=['post'])
+    def send(self, request, pk=None):
+        """
+        Send (or resend) the invoice to the customer now.
+        Body: {"channels": ["sms", "email", "portal"]}  (or legacy {"method": "sms"|"email"|"both"}).
+        Issues a draft first. Returns per-channel results.
+        """
+        from ..services.invoice_notifications import CHANNELS, _log, notify_invoice
+
+        invoice = self.get_object()
+        if invoice.status in ('VOIDED', 'WRITTEN_OFF'):
+            return Response({'status': 'error', 'message': f'Cannot send a {invoice.get_status_display().lower()} invoice'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if (invoice.total_amount or 0) <= 0:
+            return Response({'status': 'error', 'message': 'Add at least one line item before sending'},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        channels = request.data.get('channels')
+        if channels is None:
+            legacy = request.data.get('method')
+            channels = {'sms': ['sms'], 'email': ['email'], 'both': ['sms', 'email']}.get(legacy)
+        if channels is not None:
+            channels = [c for c in channels if c in CHANNELS]
+            if not channels:
+                return Response({'status': 'error', 'message': 'Choose at least one channel'},
+                                status=status.HTTP_400_BAD_REQUEST)
+
+        if invoice.status == 'DRAFT':
+            invoice._skip_notify = True
+            invoice.issue_invoice(request.user)
+            _log(invoice, 'issued', 'system', 'success', actor=request.user)
+
+        event = 'issued' if invoice.status in ('ISSUED', 'SENT', 'PARTIAL', 'OVERDUE') else 'paid'
+        results = notify_invoice(invoice, event, channels, actor=request.user, force=True, request=request)
+        if not results:
+            return Response({'status': 'error', 'message': 'No channels are switched on in invoice settings'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        ok = [c for c, r in results.items() if r['ok']]
+        invoice.refresh_from_db()
+        return Response({
+            'status': 'success' if ok else 'error',
+            'message': (f"Sent via {', '.join(ok)}" if ok else 'Nothing could be sent'),
+            'results': results,
+            'invoice_status': invoice.status,
+        }, status=status.HTTP_200_OK if ok else status.HTTP_502_BAD_GATEWAY)
+
+    @action(detail=True, methods=['get'])
+    def activity(self, request, pk=None):
+        """Invoice timeline: issued, delivered per channel, viewed, payments, reminders."""
+        invoice = self.get_object()
+        rows = invoice.activities.select_related('actor').all()[:100]
+        return Response([{
+            'id': a.id,
+            'event': a.event,
+            'channel': a.channel,
+            'status': a.status,
+            'detail': a.detail,
+            'actor': (a.actor.get_full_name() or a.actor.email) if a.actor else None,
+            'stage': (a.metadata or {}).get('stage'),
+            'created_at': a.created_at,
+        } for a in rows])
+
+    @action(detail=True, methods=['post'])
+    def void(self, request, pk=None):
+        """Cancel an invoice that has no payments against it."""
+        from ..services.invoice_notifications import _log
+        invoice = self.get_object()
+        if invoice.status in ('PAID', 'VOIDED'):
+            return Response({'status': 'error', 'message': f'Invoice is already {invoice.status.lower()}'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if (invoice.amount_paid or 0) > 0:
+            return Response({'status': 'error', 'message': 'This invoice has payments; apply a discount instead'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        reason = (request.data.get('reason') or '').strip()
+        Invoice.objects.filter(pk=invoice.pk).update(status='VOIDED', is_overdue=False, overdue_days=0, balance=0)
+        _log(invoice, 'voided', 'system', 'success', reason, actor=request.user)
+        return Response({'status': 'success', 'message': 'Invoice voided'})
+
     @action(detail=True, methods=['post'])
     def issue(self, request, pk=None):
         """Issue an invoice"""
@@ -480,41 +564,88 @@ class InvoiceViewSet(viewsets.ModelViewSet):
     # ============================================================
     @action(detail=True, methods=['post'])
     def add_payment(self, request, pk=None):
-        """Add payment to invoice"""
+        """
+        Record a manual payment against this invoice.
+        Body: {"amount", "payment_method": "MPESA"|"BANK"|"CASH"|<method id>, "reference"}
+        Creates a COMPLETED Payment linked to the invoice; the payment signal then
+        recalculates amount paid / balance / status and logs it on the timeline.
+        """
+        from django.db import connection
+        from ..models.payment_models import InvoiceItemPayment, Payment
+        from ..services.renewal_service import _resolve_payment_method
+
         invoice = self.get_object()
-        amount = Decimal(request.data.get('amount', 0))
-        payment_method_id = request.data.get('payment_method_id')
-        
-        if amount <= 0:
-            return Response(
-                {'status': 'error', 'message': 'Invalid amount'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        from ..models.payment_models import InvoiceItemPayment
         try:
-            payment_method = InvoiceItemPayment.objects.get(id=payment_method_id)
-        except InvoiceItemPayment.DoesNotExist:
-            return Response(
-                {'status': 'error', 'message': 'Invalid payment method'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        payment = invoice.add_payment(amount, payment_method)
-        
+            amount = Decimal(str(request.data.get('amount') or 0))
+        except Exception:
+            amount = Decimal('0')
+        if amount <= 0:
+            return Response({'status': 'error', 'message': 'Enter an amount greater than 0'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if invoice.status in ('VOIDED', 'WRITTEN_OFF', 'DRAFT'):
+            return Response({'status': 'error', 'message': 'Issue the invoice before recording payments'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        balance = invoice.balance if invoice.balance is not None else invoice.total_amount
+        if amount > balance:
+            return Response({'status': 'error', 'message': f'Amount is more than the balance due ({balance:,.2f})'},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        schema = connection.schema_name
+        raw = request.data.get('payment_method_id') or request.data.get('payment_method') or ''
+        types = {'MPESA': ['MPESA_PAYBILL', 'MPESA_TILL', 'MPESA_STK'], 'BANK': ['BANK_TRANSFER'],
+                 'CASH': ['CASH'], 'CHEQUE': ['CHEQUE']}.get(str(raw).upper())
+        method = None
+        if str(raw).isdigit():
+            method = InvoiceItemPayment.objects.filter(pk=int(raw), schema_name=schema).first()
+        elif types:
+            method = (InvoiceItemPayment.objects.filter(schema_name=schema, method_type__in=types)
+                      .order_by('-is_active', '-is_default', 'id').first())
+        if method is None:
+            method = _resolve_payment_method(schema, None)
+
+        reference = (request.data.get('reference') or '').strip()
+        now = timezone.now()
+        customer = invoice.customer
+        payment = Payment.objects.create(
+            customer=customer, invoice=invoice, amount=amount, payment_method=method,
+            status='COMPLETED', payment_reference=reference or 'MANUAL',
+            mpesa_receipt=reference if str(raw).upper() == 'MPESA' else '',
+            payment_date=now, processed_at=now, processed_by=request.user,
+            is_reconciled=True, reconciled_at=now,
+            payer_name=getattr(customer, 'full_name', '') or '',
+            payer_phone=getattr(getattr(customer, 'user', None), 'phone_number', '') or '',
+            notes=f"Recorded against invoice {invoice.invoice_number}",
+            created_by=request.user, schema_name=schema, service_type='PPPOE',
+        )
+        invoice.refresh_from_db()
         return Response({
             'status': 'success',
-            'message': 'Payment added',
-            'payment_id': payment.id,
-            'new_balance': invoice.balance
+            'message': 'Payment recorded',
+            'payment_id': str(payment.pk),
+            'new_balance': invoice.balance,
+            'invoice_status': invoice.status,
         })
     
     @action(detail=True, methods=['post'])
     def apply_discount(self, request, pk=None):
         """Apply discount to invoice"""
         invoice = self.get_object()
-        discount_amount = Decimal(request.data.get('discount_amount', 0))
-        discount_reason = request.data.get('discount_reason', '')
+        # Accept {discount_amount, discount_reason} or the page's {discount_type, discount_value, reason}
+        try:
+            if 'discount_value' in request.data:
+                value = Decimal(str(request.data.get('discount_value') or 0))
+                base = (invoice.subtotal or Decimal('0')) + (invoice.tax_amount or Decimal('0'))
+                if str(request.data.get('discount_type', '')).upper() == 'PERCENTAGE':
+                    discount_amount = (base * value / 100).quantize(Decimal('0.01'))
+                else:
+                    discount_amount = value
+            else:
+                discount_amount = Decimal(str(request.data.get('discount_amount') or 0))
+        except Exception:
+            return Response({'status': 'error', 'message': 'Invalid discount'}, status=status.HTTP_400_BAD_REQUEST)
+        if discount_amount < 0:
+            return Response({'status': 'error', 'message': 'Discount cannot be negative'}, status=status.HTTP_400_BAD_REQUEST)
+        discount_reason = request.data.get('reason') or request.data.get('discount_reason', '')
         
         try:
             invoice = InvoiceCalculator.apply_discount(invoice, discount_amount, discount_reason)
@@ -597,7 +728,13 @@ class InvoiceViewSet(viewsets.ModelViewSet):
             'PARTIAL': queryset.filter(status='PARTIAL').count(),
             'PAID': queryset.filter(status='PAID').count(),
             'OVERDUE': queryset.filter(status='OVERDUE').count(),
+            'VOIDED': queryset.filter(status='VOIDED').count(),
         }
+        # Money figures leave out drafts and cancelled invoices
+        queryset = queryset.exclude(status__in=['VOIDED', 'WRITTEN_OFF', 'DRAFT'])
+        total_amount = queryset.aggregate(Sum('total_amount'))['total_amount__sum'] or Decimal('0')
+        total_paid = queryset.aggregate(Sum('amount_paid'))['amount_paid__sum'] or Decimal('0')
+        total_outstanding = queryset.aggregate(Sum('balance'))['balance__sum'] or Decimal('0')
         
         overdue_amount = queryset.filter(status='OVERDUE').aggregate(
             Sum('balance')

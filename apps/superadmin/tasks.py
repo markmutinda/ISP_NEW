@@ -335,6 +335,50 @@ def process_tenant_deletion(self, job_id: str) -> dict:
             connection.set_schema_to_public()
 
 
+def _deliver_changelog_to_extra_contacts(tenant, changelog, channels, *, subject, message, sms_message, users, summary):
+    """Send a changelog to a tenant's extra notification contacts that opted in to product updates."""
+    from django.core.cache import cache
+    from apps.core.email_delivery import send_transactional_email
+    from apps.core.models import TenantNotificationContact
+    from apps.core.notification_contacts import normalize_email, normalize_phone
+
+    wanted = [kind for kind, channel in (("email", "email"), ("phone", "sms")) if channel in channels]
+    if not wanted:
+        return
+    with schema_context(get_public_schema_name()):
+        contacts = list(TenantNotificationContact.objects.filter(
+            tenant_id=tenant.pk, receives_updates=True, kind__in=wanted,
+        ))
+    # Anyone who is already a user of this tenant has been notified above.
+    user_emails = {normalize_email(u.email) for u in users if u.email}
+    user_phones = {normalize_phone(u.phone_number) for u in users if u.phone_number}
+    sms_sender = None
+    for contact in contacts:
+        if contact.value in (user_emails if contact.kind == "email" else user_phones):
+            continue
+        # Task retries must not message the same contact twice for one changelog.
+        if not cache.add(f"changelog-extra:{changelog.id}:{contact.kind}:{contact.value}", 1, timeout=60 * 60 * 24 * 30):
+            continue
+        summary["extra_contacts_targeted"] += 1
+        try:
+            if contact.kind == "email":
+                ok = bool(send_transactional_email(
+                    subject=subject, recipient=contact.value, plain_message=message,
+                ).get("sent"))
+            else:
+                from apps.messaging.services.platform_sms_sender import PlatformSMSSender
+                sms_sender = sms_sender or PlatformSMSSender()
+                ok = bool(sms_sender.send_sms(
+                    to="+" + contact.value, message=sms_message,
+                    reference=f"changelog:{changelog.id}",
+                    metadata={"tenant_id": str(tenant.pk), "changelog_id": changelog.id, "source": "changelog_extra_contact"},
+                ).get("success"))
+        except Exception:
+            logger.exception("Changelog extra-contact delivery failed for tenant %s", tenant.schema_name)
+            ok = False
+        summary["extra_contacts_sent" if ok else "extra_contacts_failed"] += 1
+
+
 @shared_task(bind=True, autoretry_for=(Exception,), retry_backoff=True, max_retries=3)
 def deliver_changelog_notifications(self, changelog_id: int, channels: list[str]) -> dict:
     public_schema = get_public_schema_name()
@@ -352,6 +396,9 @@ def deliver_changelog_notifications(self, changelog_id: int, channels: list[str]
         "notifications_created": 0,
         "notifications_sent": 0,
         "notifications_failed": 0,
+        "extra_contacts_targeted": 0,
+        "extra_contacts_sent": 0,
+        "extra_contacts_failed": 0,
         "errors": [],
     }
 
@@ -408,6 +455,11 @@ def deliver_changelog_notifications(self, changelog_id: int, channels: list[str]
                         _deliver(user, "email", message=message, recipient_email=user.email, priority=3)
                     if "sms" in channels and user.phone_number:
                         _deliver(user, "sms", message=sms_message, recipient_phone=user.phone_number, priority=2)
+
+                _deliver_changelog_to_extra_contacts(
+                    tenant, changelog, channels, subject=subject, message=message,
+                    sms_message=sms_message, users=recipients, summary=summary,
+                )
         except Exception as exc:
             logger.exception("Failed changelog notification delivery for tenant %s", tenant.schema_name)
             summary["errors"].append(

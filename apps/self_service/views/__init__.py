@@ -27,7 +27,13 @@ from .payment_status_view import (
 )
 
 # Invoice Views
-from .invoices_view import CustomerInvoicesView
+from .invoices_view import (
+    CustomerInvoicesView,
+    CustomerInvoiceDetailView,
+    CustomerInvoicePDFView,
+    CustomerNotificationsView,
+    CustomerNotificationsReadView,
+)
 
 # Alert Views
 from .alerts_view import (
@@ -61,6 +67,10 @@ __all__ = [
     'CustomerPaymentsListView',
     # Invoices
     'CustomerInvoicesView',
+    'CustomerInvoiceDetailView',
+    'CustomerInvoicePDFView',
+    'CustomerNotificationsView',
+    'CustomerNotificationsReadView',
     # Service Requests
     'ServiceRequestListCreateView',
     'ServiceRequestDetailView',

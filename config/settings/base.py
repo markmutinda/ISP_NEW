@@ -113,6 +113,7 @@ TENANT_APPS = (
     'apps.tr069',                      # TR-069 / GenieACS CPE Management
     'apps.fup',
     'apps.loyalty',                    # Loyalty/Rewards Program
+    'apps.ai_assistant',               # Tenant AI assistant (Gemini, read-only)
     'rest_framework_simplejwt.token_blacklist', # 🚨 MUST BE HERE TOO so tenants have their own token tables
 )
 
@@ -162,6 +163,10 @@ TENANT_DOMAIN_MODEL = "core.Domain"  # 🚨 ADD THIS - YOU WERE MISSING IT!
 
 DEMO_MODE_HOSTS = ["demo.netily.co.ke"]
 DEMO_MODE_TENANTS = ["demo"]
+# Tenants whose Netily subscription never expires (no trial expiry, lockout,
+# billing cycles or renewal reminders). Matched against Tenant.schema_name /
+# subdomain. Defaults to the demo workspace.
+PERPETUAL_SUBSCRIPTION_TENANTS = DEMO_MODE_TENANTS
 
 DATABASE_ROUTERS = [
     'django_tenants.routers.TenantSyncRouter',
@@ -424,6 +429,21 @@ NETILY_SUPPORT_CHAT_MAX_RETRIES = int(os.getenv('NETILY_SUPPORT_CHAT_MAX_RETRIES
 NETILY_SUPPORT_CHAT_CHUNK_SIZE = int(os.getenv('NETILY_SUPPORT_CHAT_CHUNK_SIZE', '900'))
 NETILY_SUPPORT_CHAT_CHUNK_OVERLAP = int(os.getenv('NETILY_SUPPORT_CHAT_CHUNK_OVERLAP', '120'))
 NETILY_SUPPORT_CHAT_MAX_CONTEXT_CHARS = int(os.getenv('NETILY_SUPPORT_CHAT_MAX_CONTEXT_CHARS', '5000'))
+
+# Tenant AI assistant (apps.ai_assistant). The key is server-side only and is
+# sent to Gemini in the x-goog-api-key header, never in a URL.
+GEMINI_API_KEY = (
+    os.getenv('GEMINI_API_KEY')
+    or os.getenv('GOOGLE_GENERATIVE_AI_API_KEY')
+    or os.getenv('GOOGLE_API_KEY')
+    or ''
+).strip()
+# Comma separated; first is preferred, the rest (plus built-in defaults) are fallbacks.
+GEMINI_MODEL = os.getenv('GEMINI_MODEL', os.getenv('GOOGLE_GEMINI_MODEL', 'gemini-3-flash-preview'))
+AI_ASSISTANT_ENABLED = os.getenv('AI_ASSISTANT_ENABLED', 'True').lower() in ('1', 'true', 'yes', 'on')  # global kill switch
+AI_TENANT_DAILY_TOKEN_BUDGET = int(os.getenv('AI_TENANT_DAILY_TOKEN_BUDGET', '400000'))
+AI_USER_RATE_PER_MINUTE = int(os.getenv('AI_USER_RATE_PER_MINUTE', '20'))
+AI_TENANT_RATE_PER_HOUR = int(os.getenv('AI_TENANT_RATE_PER_HOUR', '120'))
 
 # ────────────────────────────────────────────────────────────────
 #  SESSION SETTINGS

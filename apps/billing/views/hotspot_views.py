@@ -196,14 +196,35 @@ def _serialize_hotspot_plan(plan):
 
 
 def _with_schedule_applied(payload):
-    """Filter cached (unfiltered) plans by the current local day/time. No DB hits."""
+    """
+    Per-request view of a cached payload, no DB hits:
+      - plans filtered by the current local day/time
+      - the router's holiday theme swapped in while its date window is active
+        (so a cached payload still switches at local midnight)
+    """
+    out = payload
     plans = payload.get('plans')
-    if not plans:
-        return payload
-    visible = filter_plan_dicts(plans)
-    if len(visible) == len(plans):
-        return payload
-    return {**payload, 'plans': visible}
+    if plans:
+        visible = filter_plan_dicts(plans)
+        if len(visible) != len(plans):
+            out = {**out, 'plans': visible}
+
+    config = payload.get('portal_config')
+    if isinstance(config, dict) and 'holiday' in config:
+        from apps.core.seasonal import holiday_active
+        config = dict(config)
+        holiday = config.pop('holiday') or {}
+        if holiday and holiday_active(holiday.get('start'), holiday.get('end')):
+            config['template_id'] = holiday['theme']
+        out = {**out, 'portal_config': config}
+    return out
+
+
+def _router_holiday(router):
+    from apps.core.seasonal import holiday_payload
+    return holiday_payload(getattr(router, 'holiday_template_id', None),
+                           getattr(router, 'holiday_start', None),
+                           getattr(router, 'holiday_end', None))
 
 
 def _close_prior_radacct_rows_for_renewal(session, username: str):
@@ -321,6 +342,7 @@ class CaptivePortalView(APIView):
 
                     portal_config = {
                         'template_id': router.template_id or 1,
+                        'holiday': _router_holiday(router),
                         'hotspot_name': router.hotspot_name or router.name,
                         'support_phone': router.support_phone or '',
                         'announcement_text': router.announcement_text or '',
@@ -457,7 +479,8 @@ class HotspotPlansView(APIView):
 
         router_qs = Router.objects.filter(is_active=True).only(
             'id', 'name', 'location', 'template_id', 'hotspot_name',
-            'support_phone', 'announcement_text', 'hide_plan_speed', 'portal_font'
+            'support_phone', 'announcement_text', 'hide_plan_speed', 'portal_font',
+            'holiday_template_id', 'holiday_start', 'holiday_end',
         )
 
         try:
@@ -541,6 +564,7 @@ class HotspotPlansView(APIView):
 
         portal_config = {
             'template_id': router.template_id or 1,
+            'holiday': _router_holiday(router),
             'hotspot_name': router.hotspot_name or router.name,
             'support_phone': router.support_phone or (branding.support_phone if branding else ''),
             'announcement_text': router.announcement_text or '',

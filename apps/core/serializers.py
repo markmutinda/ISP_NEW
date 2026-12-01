@@ -815,6 +815,28 @@ class GlobalSystemSettingsSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Choose a supported customer portal theme.")
         return normalized
 
+    def validate_customer_portal_holiday_theme(self, value):
+        from apps.core.seasonal import PPPOE_HOLIDAY_THEMES
+        normalized = (value or "").strip().lower()
+        if normalized and normalized not in PPPOE_HOLIDAY_THEMES:
+            raise serializers.ValidationError("Choose a holiday theme (Yuletide or Snowfall).")
+        return normalized
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if 'customer_portal_holiday_theme' in attrs or 'customer_portal_holiday_start' in attrs \
+                or 'customer_portal_holiday_end' in attrs:
+            from apps.core.seasonal import validate_window
+            inst = self.instance
+            theme = attrs.get('customer_portal_holiday_theme', getattr(inst, 'customer_portal_holiday_theme', ''))
+            if theme:
+                start = attrs.get('customer_portal_holiday_start', getattr(inst, 'customer_portal_holiday_start', None))
+                end = attrs.get('customer_portal_holiday_end', getattr(inst, 'customer_portal_holiday_end', None))
+                error = validate_window(start, end)
+                if error:
+                    raise serializers.ValidationError({'customer_portal_holiday_start': error})
+        return attrs
+
 
 class CustomTokenRefreshSerializer(SimpleJWTTokenRefreshSerializer):
     def validate(self, attrs):

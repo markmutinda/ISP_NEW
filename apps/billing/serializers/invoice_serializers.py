@@ -249,12 +249,17 @@ class InvoiceSerializer(serializers.ModelSerializer):
     issued_by_name = serializers.CharField(source='issued_by.get_full_name', read_only=True)
     paid_by_name = serializers.CharField(source='paid_by.get_full_name', read_only=True)
     items = InvoiceItemSerializer(many=True, read_only=True)
-    
+    customer_phone = serializers.CharField(source='customer.user.phone_number', read_only=True, default='')
+    customer_email = serializers.CharField(source='customer.user.email', read_only=True, default='')
+    plan_name = serializers.CharField(source='plan.name', read_only=True, default='')
+
     class Meta:
         model = Invoice
         fields = [
             'id', 'invoice_number', 'company_name', 'customer', 'customer_name',
-            'customer_code', 'billing_cycle', 'billing_cycle_code', 'billing_date',
+            'customer_code', 'customer_phone', 'customer_email', 'plan_name',
+            'last_notified_at', 'viewed_at',
+            'billing_cycle', 'billing_cycle_code', 'billing_date',
             'due_date', 'payment_terms', 'service_period_start', 'service_period_end',
             'subtotal', 'tax_amount', 'discount_amount', 'total_amount', 'amount_paid',
             'balance', 'status', 'is_overdue', 'overdue_days', 'paid_at', 'paid_by',
@@ -298,13 +303,20 @@ class InvoiceCreateSerializer(serializers.ModelSerializer):
         }
     
     def create(self, validated_data):
+        # Atomic: an invoice created as ISSUED is announced to the customer on commit,
+        # i.e. after its items and totals below are saved (never "KES 0").
+        from django.db import transaction
+        with transaction.atomic():
+            return self._create(validated_data)
+
+    def _create(self, validated_data):
         items_data = validated_data.pop('items', [])
-        
+
         # Auto-set billing_date if not provided
         from django.utils import timezone
         if not validated_data.get('billing_date'):
             validated_data['billing_date'] = timezone.now().date()
-        
+
         invoice = Invoice.objects.create(**validated_data)
         
         subtotal = 0

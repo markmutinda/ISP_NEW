@@ -11,6 +11,7 @@ router.register("admin/orders", views.AdminOrderViewSet, basename="shop-admin-or
 urlpatterns = [
     path("settings/", views.ShopSettingsView.as_view()),
     path("admin/settings/", views.AdminShopSettingsView.as_view()),
+    path("admin/uploads/", views.AdminShopImageUploadView.as_view()),
     path("categories/", views.CategoryListView.as_view()),
     path("products/", views.ProductListView.as_view()),
     path("products/<slug:slug>/", views.ProductDetailView.as_view()),

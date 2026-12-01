@@ -450,6 +450,10 @@ class Invoice(models.Model):
     # Notes
     notes = models.TextField(blank=True)
     internal_notes = models.TextField(blank=True)
+
+    # Customer delivery tracking
+    last_notified_at = models.DateTimeField(null=True, blank=True)
+    viewed_at = models.DateTimeField(null=True, blank=True, help_text="First time the customer opened it in their portal")
     
     # Metadata
     created_by = models.ForeignKey('core.User', on_delete=models.SET_NULL, null=True, related_name='created_invoices')
@@ -593,6 +597,49 @@ class InvoiceItem(models.Model):
         self.invoice.calculate_totals()
 
 
+# ========== INVOICE ACTIVITY (delivery + lifecycle timeline) ==========
+
+class InvoiceActivity(models.Model):
+    """One line of an invoice's timeline: issued, sent by SMS/email/portal, viewed, paid..."""
+    EVENTS = [
+        ('issued', 'Issued'),
+        ('sent', 'Sent'),
+        ('reminder', 'Reminder'),
+        ('viewed', 'Viewed'),
+        ('payment', 'Payment'),
+        ('paid', 'Paid'),
+        ('voided', 'Voided'),
+    ]
+    CHANNELS = [
+        ('sms', 'SMS'),
+        ('email', 'Email'),
+        ('portal', 'Customer portal'),
+        ('system', 'System'),
+    ]
+    STATUSES = [('success', 'Success'), ('failed', 'Failed'), ('skipped', 'Skipped')]
+
+    invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name='activities')
+    event = models.CharField(max_length=20, choices=EVENTS)
+    channel = models.CharField(max_length=10, choices=CHANNELS, default='system')
+    status = models.CharField(max_length=10, choices=STATUSES, default='success')
+    detail = models.CharField(max_length=255, blank=True)
+    actor = models.ForeignKey('core.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        app_label = 'billing'
+        ordering = ['-created_at', '-id']
+        indexes = [models.Index(fields=['invoice', 'event', 'created_at'])]
+
+    def __str__(self):
+        return f"{self.invoice_id} {self.event}/{self.channel} {self.status}"
+
+
+def default_overdue_reminder_days():
+    return [3, 7]
+
+
 # ========== INVOICE SETTINGS MODEL (NEW) ==========
 
 class InvoiceSettings(models.Model):
@@ -606,6 +653,22 @@ class InvoiceSettings(models.Model):
         default=5,
         help_text="Generate invoice N days before subscription expires"
     )
+
+    # Where customers hear about a new invoice (portal is on by default)
+    notify_sms = models.BooleanField(default=True)
+    notify_email = models.BooleanField(default=True)
+    notify_portal = models.BooleanField(default=True)
+    attach_pdf = models.BooleanField(default=True, help_text="Attach the invoice PDF to emails")
+
+    # Reminder schedule for unpaid invoices
+    reminders_enabled = models.BooleanField(default=True)
+    reminder_sms = models.BooleanField(
+        default=False,
+        help_text="Also text reminders (off by default: expiry reminders already text PPPoE customers)",
+    )
+    reminder_days_before_due = models.PositiveSmallIntegerField(default=2)
+    overdue_reminder_days = models.JSONField(default=default_overdue_reminder_days, blank=True)
+
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

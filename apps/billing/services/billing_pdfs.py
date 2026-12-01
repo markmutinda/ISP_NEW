@@ -17,11 +17,13 @@ import reportlab.lib.colors as rl_colors
 
 logger = logging.getLogger(__name__)
 
+# Text colours that keep >= 4.5:1 contrast on the light meta panel (WCAG AA)
 _STATUS_HEX = {
-    'PAID': '#16a34a', 'PARTIAL': '#d97706', 'OVERDUE': '#dc2626',
-    'ISSUED': '#2563eb', 'SENT': '#2563eb', 'DRAFT': '#64748b',
-    'VOIDED': '#64748b', 'WRITTEN_OFF': '#64748b',
+    'PAID': '#15803d', 'PARTIAL': '#b45309', 'OVERDUE': '#b91c1c',
+    'ISSUED': '#1d4ed8', 'SENT': '#1d4ed8', 'DRAFT': '#475569',
+    'VOIDED': '#475569', 'WRITTEN_OFF': '#475569',
 }
+_PAID_GREEN = rl_colors.HexColor('#15803d')  # white bold text on it: 5.0:1
 _SERVICE_LABEL = {'HOTSPOT': 'Hotspot', 'PPPOE': 'PPPoE', 'OTHER': 'Other', '': 'Other', None: 'Other'}
 
 
@@ -87,8 +89,9 @@ def _payment_lines(invoice):
         return []
 
 
-def build_invoice_pdf(invoice, request):
-    prof = get_company_profile(request)
+def build_invoice_pdf(invoice, request=None, *, company=None, portal_url=''):
+    """Branded invoice PDF. Pass `request` in views, or `company` (+ `portal_url`) from Celery."""
+    prof = get_company_profile(request, company=company)
     cur = prof['currency']
     customer = invoice.customer
     user = getattr(customer, 'user', None)
@@ -177,7 +180,7 @@ def build_invoice_pdf(invoice, request):
         ('LINEBELOW', (0, 0), (-1, -2), 0.25, LINE),
         ('FONTNAME', (0, total_idx), (-1, total_idx), 'Helvetica-Bold'),
         ('LINEABOVE', (0, total_idx), (-1, total_idx), 0.8, INK),
-        ('BACKGROUND', (0, bal_idx), (-1, bal_idx), GREEN if balance <= 0 else BRAND),
+        ('BACKGROUND', (0, bal_idx), (-1, bal_idx), _PAID_GREEN if balance <= 0 else BRAND),
         ('TEXTCOLOR', (0, bal_idx), (-1, bal_idx), rl_colors.white),
         ('FONTNAME', (0, bal_idx), (-1, bal_idx), 'Helvetica-Bold'),
         ('FONTSIZE', (0, bal_idx), (-1, bal_idx), 10),
@@ -190,6 +193,8 @@ def build_invoice_pdf(invoice, request):
 
     # ── How to pay ──
     pay_lines = _payment_lines(invoice)
+    if portal_url and balance > 0:
+        pay_lines.append(('Pay online', f"{portal_url}/customer/invoices?invoice={invoice.pk}"))
     if pay_lines and balance > 0:
         pr = [[Paragraph(esc(k), S['small']), Paragraph(esc(v), S['body_bold'])] for k, v in pay_lines]
         pt = Table(pr, colWidths=[4.0 * cm, CONTENT_W - 4.0 * cm])

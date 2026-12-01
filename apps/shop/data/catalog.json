@@ -1,0 +1,1692 @@
+{
+ "categories": [
+  {
+   "slug": "routers-gateways",
+   "name": "Routers & Gateways",
+   "description": "Reliable routers for ISPs, offices and homes, from MikroTik core routers to simple Wi-Fi routers.",
+   "featured_brands": [
+    "MikroTik",
+    "Tenda",
+    "Ruijie (Reyee)"
+   ],
+   "sort_order": 10
+  },
+  {
+   "slug": "wireless-access-points",
+   "name": "Wi-Fi Access Points",
+   "description": "Indoor and outdoor access points that put steady Wi-Fi coverage in offices, estates and hotspots.",
+   "featured_brands": [
+    "TP-Link",
+    "Ruijie (Reyee)",
+    "Ubiquiti",
+    "Grandstream",
+    "Tenda"
+   ],
+   "sort_order": 20
+  },
+  {
+   "slug": "outdoor-wireless",
+   "name": "Outdoor Wireless & CPE",
+   "description": "NanoStation and LiteBeam units for point-to-point links and customer premises connections.",
+   "featured_brands": [
+    "Ubiquiti"
+   ],
+   "sort_order": 30
+  },
+  {
+   "slug": "switches-poe",
+   "name": "Switches & PoE",
+   "description": "PoE switches, injectors and adapters to power and connect cameras, APs and radios.",
+   "featured_brands": [
+    "Ruijie (Reyee)",
+    "Ubiquiti"
+   ],
+   "sort_order": 40
+  },
+  {
+   "slug": "fiber-optics-olt",
+   "name": "Fibre, OLT & ONT",
+   "description": "OLTs, ONTs, ADSS cable and fast connectors for building and running GPON networks.",
+   "featured_brands": [
+    "VSOL",
+    "Hioso",
+    "ZTE",
+    "Huawei",
+    "Netis"
+   ],
+   "sort_order": 50
+  },
+  {
+   "slug": "tools-test-equipment",
+   "name": "Tools & Test Equipment",
+   "description": "Fusion splicers, fault locators and tool kits for fibre and network installation teams.",
+   "featured_brands": [
+    "Signal Fire",
+    "GrandLink"
+   ],
+   "sort_order": 60
+  },
+  {
+   "slug": "starlink-satellite",
+   "name": "Starlink & Satellite",
+   "description": "Starlink kits for fast internet where fibre and mobile coverage are weak or missing.",
+   "featured_brands": [
+    "Starlink"
+   ],
+   "sort_order": 70
+  },
+  {
+   "slug": "power-protection",
+   "name": "Power Backup",
+   "description": "Portable power stations and lithium batteries to keep routers and links running through outages.",
+   "featured_brands": [
+    "Felicity",
+    "Vestwoods",
+    "RedSun"
+   ],
+   "sort_order": 80
+  }
+ ],
+ "products": [
+  {
+   "slug": "mikrotik-rb5009ug-s-in",
+   "name": "MikroTik RB5009UG+S+IN",
+   "brand": "MikroTik",
+   "category_slug": "routers-gateways",
+   "price": 26000,
+   "compare_at_price": 27000,
+   "summary": "A rack-ready router with a 10G SFP+ port and 2.5G Ethernet, built for growing ISPs and busy offices.",
+   "long_description": "The RB5009 runs RouterOS v7 on a quad-core ARM CPU and handles PPPoE, hotspot and VLAN loads well. It suits ISP edge or small-core use where a hEX S is too limited.",
+   "details": [
+    "10G SFP+ uplink port",
+    "One 2.5G and seven Gigabit ports",
+    "Quad-core ARM CPU, 1 GB RAM",
+    "RouterOS v7 Level 5",
+    "Desktop case, rack ears optional"
+   ],
+   "specs_sheet": {
+    "Ethernet ports": "1x 2.5G + 7x Gigabit",
+    "SFP+ port": "1x 10G",
+    "CPU": "Quad-core 1.4 GHz ARM64",
+    "RAM": "1 GB",
+    "Storage": "1 GB NAND",
+    "Licence": "RouterOS Level 5"
+   },
+   "in_box": [
+    "Router",
+    "Power adapter"
+   ],
+   "warranty": "1-year warranty",
+   "is_featured": true,
+   "is_trending": true,
+   "sort_order": 10,
+   "confidence": "high",
+   "source_handle": "mikrotik-rb5009ug-s-in-router",
+   "image": "/shop-assets/products/catalog/mikrotik-rb5009ug-s-in.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "mikrotik-ccr2004-16g-2s-plus",
+   "name": "MikroTik CCR2004-16G-2S+",
+   "brand": "MikroTik",
+   "category_slug": "routers-gateways",
+   "price": 55000,
+   "compare_at_price": 60000,
+   "summary": "A Cloud Core Router with 16 Gigabit ports and two 10G SFP+, for ISPs routing thousands of subscribers.",
+   "long_description": "The CCR2004 gives an ISP POP serious routing capacity in one rack unit, with plenty of copper ports and two 10G fibre uplinks. A good step up when a hEX or RB5009 is running out of headroom.",
+   "details": [
+    "16 Gigabit Ethernet ports",
+    "Two 10G SFP+ ports",
+    "Quad-core 1.7 GHz ARM CPU",
+    "4 GB RAM",
+    "RouterOS v7, 1U rackmount"
+   ],
+   "specs_sheet": {
+    "Ethernet ports": "16x Gigabit",
+    "SFP+ ports": "2x 10G",
+    "CPU": "Quad-core 1.7 GHz",
+    "RAM": "4 GB",
+    "Form factor": "1U rackmount"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": true,
+   "is_trending": true,
+   "sort_order": 20,
+   "confidence": "high",
+   "source_handle": "mikrotik-ccr2004-16g-2s-router",
+   "image": "/shop-assets/products/catalog/mikrotik-ccr2004-16g-2s-plus.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "mikrotik-ccr2116-12g-4s-plus",
+   "name": "MikroTik CCR2116-12G-4S+",
+   "brand": "MikroTik",
+   "category_slug": "routers-gateways",
+   "price": 115000,
+   "compare_at_price": 120000,
+   "summary": "A 16-core 1U Cloud Core Router for large ISPs that need high throughput and 10G uplinks.",
+   "long_description": "The CCR2116 combines a 16-core CPU with 16 GB of RAM, so it copes with large routing tables and many simultaneous sessions. Fits a standard 19-inch rack.",
+   "details": [
+    "16-core ARM CPU",
+    "Twelve Gigabit and four 10G SFP+ ports",
+    "16 GB RAM",
+    "1U rack-mount case",
+    "RouterOS v7"
+   ],
+   "specs_sheet": {
+    "Ethernet ports": "12x Gigabit",
+    "SFP+ ports": "4x 10G",
+    "CPU": "16-core 2 GHz ARM64",
+    "RAM": "16 GB",
+    "Form factor": "1U rack"
+   },
+   "in_box": [
+    "Router",
+    "Power cables",
+    "Rack-mount ears"
+   ],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 30,
+   "confidence": "high",
+   "source_handle": "mikrotik-ccr2116-12g-4s",
+   "image": "/shop-assets/products/catalog/mikrotik-ccr2116-12g-4s-plus.webp",
+   "hover_image": "/shop-assets/products/catalog/mikrotik-ccr2116-12g-4s-plus-2.webp"
+  },
+  {
+   "slug": "mikrotik-hex-s-rb760igs",
+   "name": "MikroTik hEX S (RB760iGS)",
+   "brand": "MikroTik",
+   "category_slug": "routers-gateways",
+   "price": 10000,
+   "compare_at_price": 11000,
+   "summary": "A compact five-port Gigabit router with SFP, a dependable pick for small ISPs and branch offices.",
+   "long_description": "The hEX S gives you five Gigabit ports plus an SFP slot for fibre uplinks. It runs RouterOS and supports PoE-out on the last port, so it can power a radio.",
+   "details": [
+    "Five Gigabit ports plus SFP",
+    "PoE-out on port 5",
+    "Dual-core CPU, 256 MB RAM",
+    "RouterOS Level 4",
+    "Small metal case"
+   ],
+   "specs_sheet": {
+    "Ethernet ports": "5x Gigabit",
+    "SFP": "1x 1.25G",
+    "CPU": "Dual-core 880 MHz",
+    "RAM": "256 MB",
+    "Licence": "RouterOS Level 4"
+   },
+   "in_box": [
+    "Router",
+    "Power adapter"
+   ],
+   "warranty": "1-year warranty",
+   "is_featured": true,
+   "is_trending": true,
+   "sort_order": 40,
+   "confidence": "high",
+   "source_handle": "mikrotik-hex-s-rb760igs",
+   "image": "/shop-assets/products/catalog/mikrotik-hex-s-rb760igs.webp",
+   "hover_image": "/shop-assets/products/catalog/mikrotik-hex-s-rb760igs-2.webp"
+  },
+  {
+   "slug": "mikrotik-rb4011igs-rm",
+   "name": "MikroTik RB4011iGS+RM",
+   "brand": "MikroTik",
+   "category_slug": "routers-gateways",
+   "price": 28500,
+   "compare_at_price": null,
+   "summary": "A 1U rack router with ten Gigabit ports and a 10G SFP+, suited to mid-size ISPs and campuses.",
+   "long_description": "A quad-core router with ten Gigabit ports and one SFP+ uplink in a rack case. It handles many PPPoE users and VLANs comfortably.",
+   "details": [
+    "Ten Gigabit ports",
+    "One 10G SFP+ port",
+    "Quad-core CPU, 1 GB RAM",
+    "1U rack-mount case",
+    "RouterOS Level 5"
+   ],
+   "specs_sheet": {
+    "Ethernet ports": "10x Gigabit",
+    "SFP+ port": "1x 10G",
+    "CPU": "Quad-core 1.4 GHz",
+    "RAM": "1 GB",
+    "Form factor": "1U rack"
+   },
+   "in_box": [
+    "Router",
+    "Power adapter",
+    "Rack-mount ears"
+   ],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 50,
+   "confidence": "high",
+   "source_handle": "mikrotik-rb4011igs-rm",
+   "image": "/shop-assets/products/catalog/mikrotik-rb4011igs-rm.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "mikrotik-l009uigs-rm",
+   "name": "MikroTik L009UiGS-RM",
+   "brand": "MikroTik",
+   "category_slug": "routers-gateways",
+   "price": 16500,
+   "compare_at_price": null,
+   "summary": "A low-cost 1U rack router with eight Gigabit ports and an SFP, for small ISPs and server rooms.",
+   "long_description": "The L009 puts eight Gigabit ports and a 2.5G SFP slot in a small rack case at a modest price. A good step up from a hEX S when you need more ports.",
+   "details": [
+    "Eight Gigabit ports",
+    "One SFP slot",
+    "Quad-core CPU",
+    "1U rack-mount case",
+    "RouterOS Level 5"
+   ],
+   "specs_sheet": {
+    "Ethernet ports": "8x Gigabit",
+    "SFP": "1x 2.5G",
+    "Form factor": "1U rack",
+    "Licence": "RouterOS Level 5"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 60,
+   "confidence": "medium",
+   "source_handle": "mikrotik-l009uigs-2haxd-in",
+   "image": "/shop-assets/products/catalog/mikrotik-l009uigs-rm.webp",
+   "hover_image": "/shop-assets/products/catalog/mikrotik-l009uigs-rm-2.webp"
+  },
+  {
+   "slug": "mikrotik-rb951",
+   "name": "MikroTik RB951 Wireless SOHO Router",
+   "brand": "MikroTik",
+   "category_slug": "routers-gateways",
+   "price": 7500,
+   "compare_at_price": 8500,
+   "summary": "A small wireless MikroTik router for home offices and hotspot setups on a tight budget.",
+   "long_description": "The RB951 combines a compact router and 2.4 GHz Wi-Fi in one unit running RouterOS. It suits small hotspot sites, shops and home offices.",
+   "details": [
+    "Built-in 2.4 GHz Wi-Fi",
+    "Runs RouterOS",
+    "Compact desktop case",
+    "Good for small hotspots"
+   ],
+   "specs_sheet": {
+    "Wi-Fi": "2.4 GHz 802.11n",
+    "OS": "RouterOS"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 70,
+   "confidence": "low",
+   "source_handle": "mikrotik-rb951",
+   "image": "/shop-assets/products/catalog/mikrotik-rb951.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "tenda-f6",
+   "name": "Tenda F6 N300 Wireless Router",
+   "brand": "Tenda",
+   "category_slug": "routers-gateways",
+   "price": 1650,
+   "compare_at_price": 1700,
+   "summary": "A simple N300 Wi-Fi router for small homes and flats at a very low price.",
+   "long_description": "The F6 gives basic 2.4 GHz Wi-Fi with external antennas and a quick web setup. Fine for browsing and streaming in a small space.",
+   "details": [
+    "N300 Wi-Fi, 2.4 GHz",
+    "External antennas",
+    "Easy web setup",
+    "Router and AP modes"
+   ],
+   "specs_sheet": {
+    "Wi-Fi": "N300, 2.4 GHz"
+   },
+   "in_box": [
+    "Router",
+    "Power adapter",
+    "Ethernet cable"
+   ],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 80,
+   "confidence": "medium",
+   "source_handle": "tenda-f6",
+   "image": "/shop-assets/products/catalog/tenda-f6.webp",
+   "hover_image": "/shop-assets/products/catalog/tenda-f6-2.webp"
+  },
+  {
+   "slug": "tenda-f3",
+   "name": "Tenda F3 N300 Wireless Router",
+   "brand": "Tenda",
+   "category_slug": "routers-gateways",
+   "price": 1450,
+   "compare_at_price": 1500,
+   "summary": "A budget N300 Wi-Fi router with three antennas, good for small homes and rentals.",
+   "long_description": "The F3 offers simple 2.4 GHz coverage with three external antennas. A cheap option for tenant rooms and small flats.",
+   "details": [
+    "N300 Wi-Fi, 2.4 GHz",
+    "Three external antennas",
+    "Easy web setup",
+    "Router and AP modes"
+   ],
+   "specs_sheet": {
+    "Wi-Fi": "N300, 2.4 GHz",
+    "Antennas": "3 external"
+   },
+   "in_box": [
+    "Router",
+    "Power adapter",
+    "Ethernet cable"
+   ],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 90,
+   "confidence": "medium",
+   "source_handle": "tenda-f3",
+   "image": "/shop-assets/products/catalog/tenda-f3.webp",
+   "hover_image": "/shop-assets/products/catalog/tenda-f3-2.webp"
+  },
+  {
+   "slug": "ruijie-reyee-rg-ew1200",
+   "name": "Ruijie Reyee RG-EW1200",
+   "brand": "Ruijie (Reyee)",
+   "category_slug": "routers-gateways",
+   "price": 3800,
+   "compare_at_price": null,
+   "summary": "A dual-band AC1200 Wi-Fi router for homes and small offices, managed from the Reyee app.",
+   "long_description": "The RG-EW1200 gives 2.4 GHz and 5 GHz Wi-Fi with simple setup through the Reyee app. A sensible choice for apartments and small shops.",
+   "details": [
+    "Dual-band AC1200 Wi-Fi",
+    "Reyee app management",
+    "Simple setup",
+    "Router and AP modes"
+   ],
+   "specs_sheet": {
+    "Wi-Fi": "AC1200 dual-band"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 100,
+   "confidence": "medium",
+   "source_handle": "rg-ew1200n",
+   "image": "/shop-assets/products/catalog/ruijie-reyee-rg-ew1200.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "ruijie-reyee-rg-ew300n",
+   "name": "Ruijie Reyee RG-EW300N",
+   "brand": "Ruijie (Reyee)",
+   "category_slug": "routers-gateways",
+   "price": 2600,
+   "compare_at_price": null,
+   "summary": "A 300 Mbps wireless router for small homes and rooms, with simple app-based setup.",
+   "long_description": "The RG-EW300N is an entry-level 2.4 GHz router that covers a small flat or office. Easy to set up and low on cost.",
+   "details": [
+    "300 Mbps 2.4 GHz Wi-Fi",
+    "Easy setup",
+    "Compact size",
+    "Low price"
+   ],
+   "specs_sheet": {
+    "Wi-Fi": "300 Mbps, 2.4 GHz"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 110,
+   "confidence": "medium",
+   "source_handle": "rg-ew300n-300mbps-wireless-smart-router",
+   "image": "/shop-assets/products/catalog/ruijie-reyee-rg-ew300n.webp",
+   "hover_image": "/shop-assets/products/catalog/ruijie-reyee-rg-ew300n-2.webp"
+  },
+  {
+   "slug": "wavlink-wl-wn572hp3",
+   "name": "Wavlink WL-WN572HP3 AC1200",
+   "brand": "Wavlink",
+   "category_slug": "wireless-access-points",
+   "price": 15500,
+   "compare_at_price": null,
+   "summary": "A weatherproof AC1200 outdoor access point for estates, compounds and hotspots.",
+   "long_description": "This outdoor dual-band AP is powered over PoE and mounts on a pole or wall. It suits compounds, schools and hotspot sites.",
+   "details": [
+    "AC1200 dual-band Wi-Fi",
+    "Outdoor weatherproof casing",
+    "PoE powered",
+    "Pole or wall mount"
+   ],
+   "specs_sheet": {
+    "Wi-Fi": "AC1200 dual-band",
+    "Use": "Outdoor"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 10,
+   "confidence": "medium",
+   "source_handle": "wavlink-wl-wn572hp3-ac1200-outdoor-access-point",
+   "image": "/shop-assets/products/catalog/wavlink-wl-wn572hp3.webp",
+   "hover_image": "/shop-assets/products/catalog/wavlink-wl-wn572hp3-2.webp"
+  },
+  {
+   "slug": "grandstream-gwn7660elr",
+   "name": "Grandstream GWN7660ELR",
+   "brand": "Grandstream",
+   "category_slug": "wireless-access-points",
+   "price": 17000,
+   "compare_at_price": 18000,
+   "summary": "A Wi-Fi 6 outdoor access point with long-range coverage for hotels, campuses and estates.",
+   "long_description": "The GWN7660ELR is a weatherproof dual-band Wi-Fi 6 AP managed through Grandstream controller options. Suited to wide outdoor coverage.",
+   "details": [
+    "Wi-Fi 6 dual-band",
+    "Weatherproof outdoor design",
+    "PoE powered",
+    "Free GWN management options"
+   ],
+   "specs_sheet": {
+    "Wi-Fi": "Wi-Fi 6 (802.11ax) dual-band",
+    "Use": "Outdoor, long range"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 20,
+   "confidence": "medium",
+   "source_handle": "grandstream-gwn7660elr",
+   "image": "/shop-assets/products/catalog/grandstream-gwn7660elr.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "tp-link-eap225-outdoor",
+   "name": "TP-Link EAP225-Outdoor",
+   "brand": "TP-Link",
+   "category_slug": "wireless-access-points",
+   "price": 10000,
+   "compare_at_price": null,
+   "summary": "A well-priced AC1200 AP for indoor or outdoor mounting, easy to run with Omada.",
+   "long_description": "The EAP225-Outdoor is weather-sealed and powered over PoE, making it a popular choice for estates, restaurants and hotspots. It can be managed with TP-Link Omada.",
+   "details": [
+    "AC1200 dual-band Wi-Fi",
+    "Weatherproof, indoor or outdoor",
+    "802.3af PoE or passive 24V PoE",
+    "Omada SDN support",
+    "Gigabit port"
+   ],
+   "specs_sheet": {
+    "Wi-Fi": "AC1200 (867 + 300 Mbps)",
+    "Ethernet": "1x Gigabit",
+    "PoE": "802.3af / passive 24V",
+    "Rating": "IP65"
+   },
+   "in_box": [
+    "Access point",
+    "PoE injector",
+    "Mounting kit"
+   ],
+   "warranty": "1-year warranty",
+   "is_featured": true,
+   "is_trending": true,
+   "sort_order": 30,
+   "confidence": "high",
+   "source_handle": "tp-link-ac1200-eap225-wireless-indoor-outdoor-access-point",
+   "image": "/shop-assets/products/catalog/tp-link-eap225-outdoor.webp",
+   "hover_image": "/shop-assets/products/catalog/tp-link-eap225-outdoor-2.webp"
+  },
+  {
+   "slug": "ruijie-reyee-rg-rap2260g",
+   "name": "Ruijie Reyee RG-RAP2260(G)",
+   "brand": "Ruijie (Reyee)",
+   "category_slug": "wireless-access-points",
+   "price": 13000,
+   "compare_at_price": null,
+   "summary": "A ceiling Wi-Fi 6 AX1800 access point for offices, hotels and clinics.",
+   "long_description": "The RAP2260(G) mounts on the ceiling and delivers dual-band Wi-Fi 6 over PoE. It works with Reyee cloud management for multi-site setups.",
+   "details": [
+    "Wi-Fi 6 AX1800",
+    "Ceiling mount",
+    "PoE powered",
+    "Reyee cloud management"
+   ],
+   "specs_sheet": {
+    "Wi-Fi": "Wi-Fi 6 AX1800 dual-band",
+    "Mount": "Ceiling"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": true,
+   "is_trending": true,
+   "sort_order": 40,
+   "confidence": "medium",
+   "source_handle": "rg-rap2260g-reyee-wi-fi-6-ax1800-ceiling-access-point",
+   "image": "/shop-assets/products/catalog/ruijie-reyee-rg-rap2260g.webp",
+   "hover_image": "/shop-assets/products/catalog/ruijie-reyee-rg-rap2260g-2.webp"
+  },
+  {
+   "slug": "grandstream-gwn7630lr",
+   "name": "Grandstream GWN7630LR",
+   "brand": "Grandstream",
+   "category_slug": "wireless-access-points",
+   "price": 16500,
+   "compare_at_price": null,
+   "summary": "A long-range outdoor 4x4 Wi-Fi 5 AP for large compounds and venues.",
+   "long_description": "The GWN7630LR is built for outdoor use with a wide coverage pattern. Powered by PoE and managed using Grandstream controller tools.",
+   "details": [
+    "Dual-band 802.11ac Wave 2",
+    "Outdoor weatherproof",
+    "Long-range coverage",
+    "PoE powered"
+   ],
+   "specs_sheet": {
+    "Wi-Fi": "802.11ac Wave 2 dual-band",
+    "Use": "Outdoor, long range"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 50,
+   "confidence": "medium",
+   "source_handle": "the-grandstream-gwn7630lr",
+   "image": "/shop-assets/products/catalog/grandstream-gwn7630lr.webp",
+   "hover_image": "/shop-assets/products/catalog/grandstream-gwn7630lr-2.webp"
+  },
+  {
+   "slug": "ruijie-reyee-rg-rap52-od",
+   "name": "Ruijie Reyee RG-RAP52-OD",
+   "brand": "Ruijie (Reyee)",
+   "category_slug": "wireless-access-points",
+   "price": 8500,
+   "compare_at_price": null,
+   "summary": "An affordable AC1300 outdoor mesh access point for compounds and hotspots.",
+   "long_description": "The RAP52-OD is a dual-band outdoor AP that supports Reyee mesh. A low-cost way to extend Wi-Fi across a plot.",
+   "details": [
+    "AC1300 dual-band Wi-Fi",
+    "Outdoor design",
+    "Reyee mesh support",
+    "PoE powered"
+   ],
+   "specs_sheet": {
+    "Wi-Fi": "AC1300 dual-band",
+    "Use": "Outdoor"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 60,
+   "confidence": "medium",
+   "source_handle": "rg-rap52-od-wi-fi-5-ac1300-dual-band-outdoor-mesh-access-point-1",
+   "image": "/shop-assets/products/catalog/ruijie-reyee-rg-rap52-od.webp",
+   "hover_image": "/shop-assets/products/catalog/ruijie-reyee-rg-rap52-od-2.webp"
+  },
+  {
+   "slug": "tenda-oap1200",
+   "name": "Tenda OAP1200",
+   "brand": "Tenda",
+   "category_slug": "wireless-access-points",
+   "price": 5500,
+   "compare_at_price": 6300,
+   "summary": "A low-cost AC1200 outdoor Wi-Fi access point with PoE power, for small compounds.",
+   "long_description": "The OAP1200 is a dual-band outdoor AP with Gigabit networking, powered over PoE. Good for small hotspots and yards.",
+   "details": [
+    "AC1200 dual-band Wi-Fi",
+    "Outdoor casing",
+    "PoE powered",
+    "Gigabit Ethernet port"
+   ],
+   "specs_sheet": {
+    "Wi-Fi": "AC1200 dual-band",
+    "Use": "Outdoor"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 70,
+   "confidence": "medium",
+   "source_handle": "tenda-ac1200-outdoor-gigabit-wi-fi-access-point-oap1200-poe-powered",
+   "image": "/shop-assets/products/catalog/tenda-oap1200.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "ruijie-reyee-rg-rap62-od",
+   "name": "Ruijie Reyee RG-RAP62-OD",
+   "brand": "Ruijie (Reyee)",
+   "category_slug": "wireless-access-points",
+   "price": 14000,
+   "compare_at_price": 16500,
+   "summary": "An AX3000 Wi-Fi 6 access point for indoor or outdoor use, for busy hotspots and estates.",
+   "long_description": "The RAP62-OD offers dual-band Wi-Fi 6 and can be mounted outdoors. It runs on PoE and works with the Reyee cloud platform.",
+   "details": [
+    "Wi-Fi 6 AX3000 dual-band",
+    "Indoor or outdoor mounting",
+    "PoE powered",
+    "Reyee cloud management"
+   ],
+   "specs_sheet": {
+    "Wi-Fi": "Wi-Fi 6 AX3000 dual-band"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": true,
+   "is_trending": true,
+   "sort_order": 80,
+   "confidence": "medium",
+   "source_handle": "rap62-od",
+   "image": "/shop-assets/products/catalog/ruijie-reyee-rg-rap62-od.webp",
+   "hover_image": "/shop-assets/products/catalog/ruijie-reyee-rg-rap62-od-2.webp"
+  },
+  {
+   "slug": "ruijie-reyee-rg-rap6262g",
+   "name": "Ruijie Reyee RG-RAP6262(G) + PoE",
+   "brand": "Ruijie (Reyee)",
+   "category_slug": "wireless-access-points",
+   "price": 26500,
+   "compare_at_price": null,
+   "summary": "A higher-capacity Reyee Wi-Fi 6 access point with PoE, for dense venues.",
+   "long_description": "The RAP6262(G) is a Wi-Fi 6 AP from the Reyee range, sold with PoE power. Suited to venues with many connected users.",
+   "details": [
+    "Wi-Fi 6 access point",
+    "PoE included",
+    "Reyee cloud management"
+   ],
+   "specs_sheet": {
+    "Wi-Fi": "Wi-Fi 6"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 90,
+   "confidence": "low",
+   "source_handle": "rg-rap6262g",
+   "image": "/shop-assets/products/catalog/ruijie-reyee-rg-rap6262g.webp",
+   "hover_image": "/shop-assets/products/catalog/ruijie-reyee-rg-rap6262g-2.webp"
+  },
+  {
+   "slug": "ubiquiti-unifi-uap-ac-m",
+   "name": "Ubiquiti UniFi UAP-AC-M",
+   "brand": "Ubiquiti",
+   "category_slug": "wireless-access-points",
+   "price": 16000,
+   "compare_at_price": null,
+   "summary": "A compact UniFi outdoor mesh AP for estates, gardens and hotspot sites.",
+   "long_description": "The UAP-AC-M is a weatherproof 802.11ac AP with mesh support, managed from the UniFi controller. It fits easily on a pole or wall.",
+   "details": [
+    "Dual-band AC1200 Wi-Fi",
+    "Weatherproof, IP67",
+    "Wireless mesh support",
+    "UniFi controller management",
+    "PoE powered"
+   ],
+   "specs_sheet": {
+    "Wi-Fi": "802.11ac, 2x2 MIMO, 867 + 300 Mbps",
+    "Ethernet": "1x Gigabit",
+    "PoE": "802.3af / passive 24V",
+    "Rating": "IP67"
+   },
+   "in_box": [
+    "Access point",
+    "PoE adapter",
+    "Mounting kit"
+   ],
+   "warranty": "1-year warranty",
+   "is_featured": true,
+   "is_trending": false,
+   "sort_order": 100,
+   "confidence": "high",
+   "source_handle": "ubiquiti-uap-ac-m-unifi-mesh-outdoor-wifi-access-point",
+   "image": "/shop-assets/products/catalog/ubiquiti-unifi-uap-ac-m.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "tp-link-eap110-outdoor",
+   "name": "TP-Link EAP110-Outdoor",
+   "brand": "TP-Link",
+   "category_slug": "wireless-access-points",
+   "price": 5500,
+   "compare_at_price": null,
+   "summary": "A budget N300 outdoor access point that runs on PoE, for gardens and small hotspots.",
+   "long_description": "The EAP110-Outdoor is a weatherproof 2.4 GHz AP with passive PoE and Omada support. Simple and cheap for small areas.",
+   "details": [
+    "N300 2.4 GHz Wi-Fi",
+    "Weatherproof, IP65",
+    "Passive PoE power",
+    "Omada SDN support"
+   ],
+   "specs_sheet": {
+    "Wi-Fi": "N300, 2.4 GHz",
+    "Ethernet": "1x 10/100",
+    "Rating": "IP65"
+   },
+   "in_box": [
+    "Access point",
+    "PoE injector",
+    "Mounting kit"
+   ],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 110,
+   "confidence": "high",
+   "source_handle": "tp-link-eap110-outdoor",
+   "image": "/shop-assets/products/catalog/tp-link-eap110-outdoor.webp",
+   "hover_image": "/shop-assets/products/catalog/tp-link-eap110-outdoor-2.webp"
+  },
+  {
+   "slug": "ubiquiti-nanostation-loco-m2",
+   "name": "Ubiquiti NanoStation Loco M2",
+   "brand": "Ubiquiti",
+   "category_slug": "outdoor-wireless",
+   "price": 7600,
+   "compare_at_price": null,
+   "summary": "A 2.4 GHz airMAX CPE for short point-to-point and point-to-multipoint links.",
+   "long_description": "The Loco M2 is a small outdoor airMAX radio with an integrated antenna. Used by WISPs as a customer unit on 2.4 GHz.",
+   "details": [
+    "2.4 GHz airMAX radio",
+    "Integrated 8 dBi antenna",
+    "Weatherproof housing",
+    "Passive PoE powered"
+   ],
+   "specs_sheet": {
+    "Frequency": "2.4 GHz",
+    "Antenna gain": "8 dBi",
+    "Ethernet": "1x 10/100",
+    "Platform": "airMAX"
+   },
+   "in_box": [
+    "Radio",
+    "PoE adapter",
+    "Mounting kit"
+   ],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 10,
+   "confidence": "high",
+   "source_handle": "ubiquiti-airmax-nanostation-loco-m2",
+   "image": "/shop-assets/products/catalog/ubiquiti-nanostation-loco-m2.webp",
+   "hover_image": "/shop-assets/products/catalog/ubiquiti-nanostation-loco-m2-2.webp"
+  },
+  {
+   "slug": "ubiquiti-nanostation-m5",
+   "name": "Ubiquiti NanoStation M5 (NSM5)",
+   "brand": "Ubiquiti",
+   "category_slug": "outdoor-wireless",
+   "price": 12500,
+   "compare_at_price": null,
+   "summary": "A 5 GHz airMAX CPE with a 16 dBi antenna for WISP customer links and backhaul.",
+   "long_description": "The NanoStation M5 is a widely used 5 GHz outdoor radio. It works as a customer unit or short backhaul hop.",
+   "details": [
+    "5 GHz airMAX radio",
+    "Integrated 16 dBi antenna",
+    "Two Ethernet ports",
+    "Weatherproof housing"
+   ],
+   "specs_sheet": {
+    "Frequency": "5 GHz",
+    "Antenna gain": "16 dBi",
+    "Ethernet": "2x 10/100",
+    "Platform": "airMAX"
+   },
+   "in_box": [
+    "Radio",
+    "PoE adapter",
+    "Mounting kit"
+   ],
+   "warranty": "1-year warranty",
+   "is_featured": true,
+   "is_trending": true,
+   "sort_order": 20,
+   "confidence": "high",
+   "source_handle": "airmax-nanostation-m5-nsm5",
+   "image": "/shop-assets/products/catalog/ubiquiti-nanostation-m5.webp",
+   "hover_image": "/shop-assets/products/catalog/ubiquiti-nanostation-m5-2.webp"
+  },
+  {
+   "slug": "ubiquiti-nanostation-loco-m5",
+   "name": "Ubiquiti NanoStation Loco M5",
+   "brand": "Ubiquiti",
+   "category_slug": "outdoor-wireless",
+   "price": 11500,
+   "compare_at_price": null,
+   "summary": "A compact 5 GHz airMAX CPE for point-to-point links and WISP customer sites.",
+   "long_description": "The Loco M5 is a lightweight 5 GHz radio with a built-in antenna. Easy to mount on a wall or pole.",
+   "details": [
+    "5 GHz airMAX radio",
+    "Integrated 13 dBi antenna",
+    "Weatherproof housing",
+    "Passive PoE powered"
+   ],
+   "specs_sheet": {
+    "Frequency": "5 GHz",
+    "Antenna gain": "13 dBi",
+    "Ethernet": "1x 10/100",
+    "Platform": "airMAX"
+   },
+   "in_box": [
+    "Radio",
+    "PoE adapter",
+    "Mounting kit"
+   ],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": true,
+   "sort_order": 30,
+   "confidence": "high",
+   "source_handle": "airmax-nanostation-m5-loco",
+   "image": "/shop-assets/products/catalog/ubiquiti-nanostation-loco-m5.webp",
+   "hover_image": "/shop-assets/products/catalog/ubiquiti-nanostation-loco-m5-2.webp"
+  },
+  {
+   "slug": "ubiquiti-litebeam-m5",
+   "name": "Ubiquiti LiteBeam M5",
+   "brand": "Ubiquiti",
+   "category_slug": "outdoor-wireless",
+   "price": 7800,
+   "compare_at_price": null,
+   "summary": "A 23 dBi 5 GHz airMAX bridge for longer point-to-point links and WISP customers.",
+   "long_description": "The LiteBeam M5 is a lightweight dish-style radio with strong directional gain. It is a common customer unit for WISPs.",
+   "details": [
+    "5 GHz airMAX radio",
+    "23 dBi directional antenna",
+    "Lightweight design",
+    "Passive PoE powered"
+   ],
+   "specs_sheet": {
+    "Frequency": "5 GHz",
+    "Antenna gain": "23 dBi",
+    "Ethernet": "1x 10/100",
+    "Platform": "airMAX"
+   },
+   "in_box": [
+    "Radio",
+    "PoE adapter",
+    "Mounting kit"
+   ],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": true,
+   "sort_order": 40,
+   "confidence": "high",
+   "source_handle": "airmax-litebeam-m5",
+   "image": "/shop-assets/products/catalog/ubiquiti-litebeam-m5.webp",
+   "hover_image": "/shop-assets/products/catalog/ubiquiti-litebeam-m5-2.webp"
+  },
+  {
+   "slug": "ruijie-reyee-rg-es206gs-p",
+   "name": "Ruijie Reyee RG-ES206GS-P",
+   "brand": "Ruijie (Reyee)",
+   "category_slug": "switches-poe",
+   "price": 9500,
+   "compare_at_price": null,
+   "summary": "A six-port Gigabit cloud-managed PoE switch for powering cameras and access points.",
+   "long_description": "The ES206GS-P powers PoE devices and can be managed through the Reyee cloud. Handy for small camera and Wi-Fi installs.",
+   "details": [
+    "Six Gigabit ports",
+    "PoE ports for APs and cameras",
+    "Reyee cloud management",
+    "Desktop size"
+   ],
+   "specs_sheet": {
+    "Ports": "6x Gigabit",
+    "Management": "Cloud smart-managed"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 10,
+   "confidence": "medium",
+   "source_handle": "ruijiee-es206gs-p",
+   "image": "/shop-assets/products/catalog/ruijie-reyee-rg-es206gs-p.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "ruijie-reyee-rg-poe-at30",
+   "name": "Ruijie Reyee RG-POE-AT30",
+   "brand": "Ruijie (Reyee)",
+   "category_slug": "switches-poe",
+   "price": 3500,
+   "compare_at_price": null,
+   "summary": "A single-port PoE injector that powers one AP or radio over its network cable.",
+   "long_description": "The RG-POE-AT30 adds PoE to one device where the switch has none. It delivers up to 30 W for APs and CPE.",
+   "details": [
+    "Single-port PoE injector",
+    "Up to 30 W output",
+    "Plug-and-play",
+    "Compact"
+   ],
+   "specs_sheet": {
+    "Ports": "1 PoE port",
+    "Maximum power": "30 W"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 20,
+   "confidence": "medium",
+   "source_handle": "rg-poe-at30-reliable-1-port-poe-injector",
+   "image": "/shop-assets/products/catalog/ruijie-reyee-rg-poe-at30.webp",
+   "hover_image": "/shop-assets/products/catalog/ruijie-reyee-rg-poe-at30-2.webp"
+  },
+  {
+   "slug": "ubiquiti-poe-48-adapter",
+   "name": "Ubiquiti PoE-48 Adapter",
+   "brand": "Ubiquiti",
+   "category_slug": "switches-poe",
+   "price": 3000,
+   "compare_at_price": null,
+   "summary": "A 48V PoE adapter for powering UniFi access points and similar devices.",
+   "long_description": "The PoE-48 injects 48V power into the cable of a single device. A cheap way to power a UniFi AP.",
+   "details": [
+    "48V PoE output",
+    "Single-port injector",
+    "Plug-and-play",
+    "Compact"
+   ],
+   "specs_sheet": {
+    "Output": "48V PoE"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 30,
+   "confidence": "medium",
+   "source_handle": "ubiquiti-poe-48-poe-adapter",
+   "image": "/shop-assets/products/catalog/ubiquiti-poe-48-adapter.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "vsol-v1600gs-r-gpon-olt",
+   "name": "VSOL V1600GS-R GPON OLT",
+   "brand": "VSOL",
+   "category_slug": "fiber-optics-olt",
+   "price": 19000,
+   "compare_at_price": null,
+   "summary": "A single-PON GPON OLT that lets a small ISP start a fibre estate network.",
+   "long_description": "The V1600GS-R has one GPON port for starting a small FTTH network. Works with standard GPON ONUs.",
+   "details": [
+    "Single GPON PON port",
+    "Works with standard ONUs",
+    "Web and CLI management",
+    "Compact"
+   ],
+   "specs_sheet": {
+    "PON ports": "1 GPON"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": true,
+   "is_trending": false,
+   "sort_order": 10,
+   "confidence": "medium",
+   "source_handle": "vsol-v1600gs-r-single-pon-gpon-olt",
+   "image": "/shop-assets/products/catalog/vsol-v1600gs-r-gpon-olt.webp",
+   "hover_image": "/shop-assets/products/catalog/vsol-v1600gs-r-gpon-olt-2.webp"
+  },
+  {
+   "slug": "vsol-v1600gs-f-gpon-olt",
+   "name": "VSOL V1600GS-F 1-Port GPON OLT",
+   "brand": "VSOL",
+   "category_slug": "fiber-optics-olt",
+   "price": 35000,
+   "compare_at_price": null,
+   "summary": "A 1-port GPON OLT for small FTTH deployments and estates.",
+   "long_description": "The V1600GS-F offers one PON port to serve a limited number of ONUs. Fits starter FTTH projects.",
+   "details": [
+    "1 GPON PON port",
+    "Works with standard ONUs",
+    "Web and CLI management",
+    "Rack or shelf mount"
+   ],
+   "specs_sheet": {
+    "PON ports": "1 GPON"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 20,
+   "confidence": "medium",
+   "source_handle": "vsol-1port-gpon-olt-v1600gs-f",
+   "image": "/shop-assets/products/catalog/vsol-v1600gs-f-gpon-olt.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "hioso-ha7304-olt",
+   "name": "Hioso HA7304 4-Port OLT",
+   "brand": "Hioso",
+   "category_slug": "fiber-optics-olt",
+   "price": 30000,
+   "compare_at_price": null,
+   "summary": "A rack-mount 4-port OLT for ISPs serving more customers per fibre site.",
+   "long_description": "The HA7304 has four PON ports for larger FTTH networks and fits a standard rack.",
+   "details": [
+    "Four PON ports",
+    "Rack-mount chassis",
+    "Works with standard ONUs",
+    "Web management"
+   ],
+   "specs_sheet": {
+    "PON ports": "4",
+    "Form factor": "Rack-mount"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": true,
+   "is_trending": true,
+   "sort_order": 30,
+   "confidence": "medium",
+   "source_handle": "ha7304-rack-mounted-4-port-olt-equipment",
+   "image": "/shop-assets/products/catalog/hioso-ha7304-olt.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "zte-f660v9-xpon-ont",
+   "name": "ZTE F660V9 XPON ONT",
+   "brand": "ZTE",
+   "category_slug": "fiber-optics-olt",
+   "price": 1700,
+   "compare_at_price": null,
+   "summary": "A ZTE XPON ONT with Wi-Fi for connecting fibre customers.",
+   "long_description": "The F660V9 is a customer-end ONT that works on GPON or EPON networks, with built-in Wi-Fi for the home.",
+   "details": [
+    "XPON (GPON/EPON) support",
+    "Built-in Wi-Fi",
+    "Customer-end ONT",
+    "Easy installation"
+   ],
+   "specs_sheet": {
+    "Type": "XPON ONT with Wi-Fi"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 40,
+   "confidence": "low",
+   "source_handle": "zte-f660v9-xpon",
+   "image": "/shop-assets/products/catalog/zte-f660v9-xpon-ont.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "huawei-xpon-router",
+   "name": "Huawei XPON Router",
+   "brand": "Huawei",
+   "category_slug": "fiber-optics-olt",
+   "price": 1700,
+   "compare_at_price": null,
+   "summary": "A Huawei XPON ONT router for connecting fibre subscribers.",
+   "long_description": "This is a customer-end XPON router for fibre-to-the-home. It connects to standard OLTs.",
+   "details": [
+    "XPON support",
+    "Router with Wi-Fi",
+    "Customer-end device",
+    "Easy installation"
+   ],
+   "specs_sheet": {
+    "Type": "XPON ONT router"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 50,
+   "confidence": "low",
+   "source_handle": "huawei-xpon-router",
+   "image": "/shop-assets/products/catalog/huawei-xpon-router.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "netis-gp3001",
+   "name": "Netis GP3001 AX3000 GPON Router",
+   "brand": "Netis",
+   "category_slug": "fiber-optics-olt",
+   "price": 4500,
+   "compare_at_price": null,
+   "summary": "A Wi-Fi 6 GPON router with Gigabit ports for FTTH customers.",
+   "long_description": "The GP3001 combines GPON with AX3000 dual-band Wi-Fi 6, so one unit replaces an ONU and router.",
+   "details": [
+    "GPON ONU with router",
+    "AX3000 dual-band Wi-Fi 6",
+    "Gigabit Ethernet ports",
+    "Easy setup"
+   ],
+   "specs_sheet": {
+    "Wi-Fi": "Wi-Fi 6 AX3000 dual-band",
+    "Ethernet": "Gigabit",
+    "Fibre": "GPON"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": true,
+   "sort_order": 60,
+   "confidence": "medium",
+   "source_handle": "netis-gp3001-ax3000-dual-band-gigabit-wifi6-gpon-router",
+   "image": "/shop-assets/products/catalog/netis-gp3001.webp",
+   "hover_image": "/shop-assets/products/catalog/netis-gp3001-2.webp"
+  },
+  {
+   "slug": "asu-mini-adss-12c-4km",
+   "name": "ASU Mini ADSS 12-Core Fibre Cable, 4 km",
+   "brand": "Generic",
+   "category_slug": "fiber-optics-olt",
+   "price": 190000,
+   "compare_at_price": null,
+   "summary": "A 12-core ADSS aerial fibre cable on a 4 km drum for pole-route builds.",
+   "long_description": "ADSS cable is self-supporting and installed along poles without a messenger wire. This 12-core cable is sold as a 4 km drum.",
+   "details": [
+    "12-core fibre",
+    "Self-supporting ADSS",
+    "4 km drum"
+   ],
+   "specs_sheet": {
+    "Cores": "12",
+    "Length": "4 km drum"
+   },
+   "in_box": [],
+   "warranty": "",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 70,
+   "confidence": "low",
+   "source_handle": "asu-mini-adss-12c-4km",
+   "image": "/shop-assets/products/catalog/asu-mini-adss-12c-4km.webp",
+   "hover_image": "/shop-assets/products/catalog/asu-mini-adss-12c-4km-2.webp"
+  },
+  {
+   "slug": "asu-mini-adss-4km",
+   "name": "ASU Mini ADSS Fibre Cable, 4 km",
+   "brand": "Generic",
+   "category_slug": "fiber-optics-olt",
+   "price": 100000,
+   "compare_at_price": null,
+   "summary": "An ASU mini ADSS aerial fibre cable on a 4 km drum.",
+   "long_description": "ADSS cable is self-supporting for pole routes. This is sold as a 4 km drum.",
+   "details": [
+    "Self-supporting ADSS",
+    "4 km drum"
+   ],
+   "specs_sheet": {
+    "Length": "4 km drum"
+   },
+   "in_box": [],
+   "warranty": "",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 80,
+   "confidence": "low",
+   "source_handle": "asu-mini-adss-4km",
+   "image": "/shop-assets/products/catalog/asu-mini-adss-4km.webp",
+   "hover_image": "/shop-assets/products/catalog/asu-mini-adss-4km-2.webp"
+  },
+  {
+   "slug": "fibre-sc-upc-fast-connector",
+   "name": "Fibre SC/UPC Fast Connector",
+   "brand": "Generic",
+   "category_slug": "fiber-optics-olt",
+   "price": 60,
+   "compare_at_price": null,
+   "summary": "A field-installable SC/UPC connector that avoids splicing for drop cables.",
+   "long_description": "This fast connector terminates a drop cable on site without fusion splicing. SC/UPC is the standard for GPON ONTs and patch panels.",
+   "details": [
+    "SC/UPC",
+    "Field installable",
+    "No splicing needed"
+   ],
+   "specs_sheet": {
+    "Connector": "SC/UPC"
+   },
+   "in_box": [],
+   "warranty": "",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 90,
+   "confidence": "medium",
+   "source_handle": "fiber-sc-upc-fast-connector",
+   "image": "/shop-assets/products/catalog/fibre-sc-upc-fast-connector.webp",
+   "hover_image": "/shop-assets/products/catalog/fibre-sc-upc-fast-connector-2.webp"
+  },
+  {
+   "slug": "fibre-sc-apc-fast-connector",
+   "name": "Fibre SC/APC Fast Connector",
+   "brand": "Generic",
+   "category_slug": "fiber-optics-olt",
+   "price": 60,
+   "compare_at_price": null,
+   "summary": "A field-installable SC/APC connector for GPON drop cables.",
+   "long_description": "This fast connector terminates drop cable on site without fusion splicing. SC/APC is widely used in GPON networks.",
+   "details": [
+    "SC/APC",
+    "Field installable",
+    "No splicing needed"
+   ],
+   "specs_sheet": {
+    "Connector": "SC/APC"
+   },
+   "in_box": [],
+   "warranty": "",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 100,
+   "confidence": "medium",
+   "source_handle": "fiber-optic-fast-connector-sc-apc",
+   "image": "/shop-assets/products/catalog/fibre-sc-apc-fast-connector.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "signal-fire-ai-9-fusion-splicer",
+   "name": "Signal Fire AI-9 Fusion Splicer",
+   "brand": "Signal Fire",
+   "category_slug": "tools-test-equipment",
+   "price": 80000,
+   "compare_at_price": null,
+   "summary": "A fast, accurate fusion splicer for ISP crews doing FTTH and backbone work.",
+   "long_description": "The AI-9 joins fibres with core alignment for low-loss splices. It is meant for daily field use.",
+   "details": [
+    "Core alignment splicing",
+    "Colour display",
+    "Rechargeable battery",
+    "Field-ready"
+   ],
+   "specs_sheet": {
+    "Type": "Core alignment"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": true,
+   "is_trending": true,
+   "sort_order": 10,
+   "confidence": "medium",
+   "source_handle": "ai-9-optical-fusion-splicer",
+   "image": "/shop-assets/products/catalog/signal-fire-ai-9-fusion-splicer.webp",
+   "hover_image": "/shop-assets/products/catalog/signal-fire-ai-9-fusion-splicer-2.webp"
+  },
+  {
+   "slug": "signal-fire-ai-5-pro-fusion-splicer",
+   "name": "Signal Fire AI-5 Pro Fusion Splicer",
+   "brand": "Signal Fire",
+   "category_slug": "tools-test-equipment",
+   "price": 55000,
+   "compare_at_price": null,
+   "summary": "A lower-cost fusion splicer for FTTH installers and small ISP teams.",
+   "long_description": "The AI-5 Pro is a practical splicer for drop cable and distribution work.",
+   "details": [
+    "Fusion splicer",
+    "Colour display",
+    "Rechargeable battery",
+    "Field-ready"
+   ],
+   "specs_sheet": {},
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 20,
+   "confidence": "low",
+   "source_handle": "signal-fire-ai-5-pro-fusion-splicer",
+   "image": "/shop-assets/products/catalog/signal-fire-ai-5-pro-fusion-splicer.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "grandlink-glk-12-fusion-splicer",
+   "name": "GrandLink GLK-12 Fusion Splicer",
+   "brand": "GrandLink",
+   "category_slug": "tools-test-equipment",
+   "price": 60000,
+   "compare_at_price": null,
+   "summary": "A fibre fusion splicer for ISP installation teams.",
+   "long_description": "The GLK-12 is a general-purpose splicer for FTTH and network builds.",
+   "details": [
+    "Fusion splicer",
+    "Rechargeable battery",
+    "Field-ready"
+   ],
+   "specs_sheet": {},
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 30,
+   "confidence": "low",
+   "source_handle": "grandlink-glk-12-fiber-fusion-splicer",
+   "image": "/shop-assets/products/catalog/grandlink-glk-12-fusion-splicer.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "grandlink-glk-14-fusion-splicer",
+   "name": "GrandLink GLK-14 Fusion Splicer",
+   "brand": "GrandLink",
+   "category_slug": "tools-test-equipment",
+   "price": 69000,
+   "compare_at_price": null,
+   "summary": "A fibre fusion splicer for ISP installation teams, a step up from the GLK-12.",
+   "long_description": "The GLK-14 is a general-purpose splicer for FTTH and network builds.",
+   "details": [
+    "Fusion splicer",
+    "Rechargeable battery",
+    "Field-ready"
+   ],
+   "specs_sheet": {},
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 40,
+   "confidence": "low",
+   "source_handle": "glk14-fusion-splicer",
+   "image": "/shop-assets/products/catalog/grandlink-glk-14-fusion-splicer.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "visual-fault-locator-10mw",
+   "name": "Visual Fault Locator 10 mW Red Light Pen",
+   "brand": "Generic",
+   "category_slug": "tools-test-equipment",
+   "price": 3000,
+   "compare_at_price": null,
+   "summary": "A 10 mW red-light pen for tracing breaks and bends in fibre cables.",
+   "long_description": "The visual fault locator shines red light through the fibre so you can spot breaks, tight bends and bad splices.",
+   "details": [
+    "10 mW red laser",
+    "Pen-style, pocket size",
+    "Finds breaks and bends"
+   ],
+   "specs_sheet": {
+    "Output power": "10 mW"
+   },
+   "in_box": [],
+   "warranty": "6-month warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 50,
+   "confidence": "medium",
+   "source_handle": "visual-fault-locator-red-light-pen-10mw-fiber-optic-cable-tester",
+   "image": "/shop-assets/products/catalog/visual-fault-locator-10mw.webp",
+   "hover_image": "/shop-assets/products/catalog/visual-fault-locator-10mw-2.webp"
+  },
+  {
+   "slug": "fibre-tool-kit",
+   "name": "Fibre Tool Kit",
+   "brand": "Generic",
+   "category_slug": "tools-test-equipment",
+   "price": 4500,
+   "compare_at_price": null,
+   "summary": "A basic tool kit for stripping, cleaving and terminating fibre drop cables.",
+   "long_description": "This kit holds the hand tools a technician needs for FTTH drop installs.",
+   "details": [
+    "Fibre installer tools",
+    "Carry case",
+    "For FTTH drop work"
+   ],
+   "specs_sheet": {},
+   "in_box": [],
+   "warranty": "6-month warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 60,
+   "confidence": "low",
+   "source_handle": "fibre-tool-kit",
+   "image": "/shop-assets/products/catalog/fibre-tool-kit.webp",
+   "hover_image": "/shop-assets/products/catalog/fibre-tool-kit-2.webp"
+  },
+  {
+   "slug": "network-tool-kit",
+   "name": "Network Tool Kit",
+   "brand": "Generic",
+   "category_slug": "tools-test-equipment",
+   "price": 3500,
+   "compare_at_price": null,
+   "summary": "A basic tool kit for crimping, testing and punching down network cables.",
+   "long_description": "This kit covers the everyday jobs of a network technician.",
+   "details": [
+    "Network installer tools",
+    "Carry case",
+    "For LAN cabling"
+   ],
+   "specs_sheet": {},
+   "in_box": [],
+   "warranty": "6-month warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 70,
+   "confidence": "low",
+   "source_handle": "network-tool-kit",
+   "image": "/shop-assets/products/catalog/network-tool-kit.webp",
+   "hover_image": "/shop-assets/products/catalog/network-tool-kit-2.webp"
+  },
+  {
+   "slug": "starlink-mini",
+   "name": "Starlink Mini",
+   "brand": "Starlink",
+   "category_slug": "starlink-satellite",
+   "price": 29500,
+   "compare_at_price": 35000,
+   "summary": "A compact, portable Starlink kit with built-in Wi-Fi for travel, remote sites and backup links.",
+   "long_description": "Starlink Mini is small enough to carry in a backpack and has the router built in. It runs on low-voltage DC, so it works with a power station.",
+   "details": [
+    "Compact and portable",
+    "Built-in Wi-Fi router",
+    "Low-power DC operation",
+    "Weather-resistant"
+   ],
+   "specs_sheet": {
+    "Type": "Portable satellite dish with built-in router"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": true,
+   "is_trending": true,
+   "sort_order": 10,
+   "confidence": "medium",
+   "source_handle": "starlink-mini",
+   "image": "/shop-assets/products/catalog/starlink-mini.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "starlink-standard-kit-gen-3",
+   "name": "Starlink Standard Kit (Gen 3)",
+   "brand": "Starlink",
+   "category_slug": "starlink-satellite",
+   "price": 48500,
+   "compare_at_price": 50000,
+   "summary": "A Starlink Gen 3 kit with Wi-Fi 6 router for homes, offices and remote sites.",
+   "long_description": "The Gen 3 Standard Kit gives fast satellite internet where fibre or mobile coverage is poor.",
+   "details": [
+    "Gen 3 dish and Wi-Fi 6 router",
+    "Weather-resistant",
+    "Self-orienting dish",
+    "Easy app setup"
+   ],
+   "specs_sheet": {
+    "Wi-Fi": "Wi-Fi 6"
+   },
+   "in_box": [
+    "Starlink dish",
+    "Wi-Fi router",
+    "Cable",
+    "Stand",
+    "Power supply"
+   ],
+   "warranty": "1-year warranty",
+   "is_featured": true,
+   "is_trending": true,
+   "sort_order": 20,
+   "confidence": "medium",
+   "source_handle": "starlink-gen-3-standard-kit",
+   "image": "/shop-assets/products/catalog/starlink-standard-kit-gen-3.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "starlink-satellite-kit-standard",
+   "name": "Starlink Satellite Kit (Standard)",
+   "brand": "Starlink",
+   "category_slug": "starlink-satellite",
+   "price": 44999,
+   "compare_at_price": null,
+   "summary": "A Starlink satellite kit for fast, low-latency internet in areas with weak terrestrial coverage.",
+   "long_description": "This Standard kit provides satellite internet for homes, sites and businesses. Set up through the Starlink app.",
+   "details": [
+    "Satellite internet kit",
+    "Weather-resistant",
+    "Easy app setup"
+   ],
+   "specs_sheet": {},
+   "in_box": [
+    "Starlink dish",
+    "Router",
+    "Cable",
+    "Power supply"
+   ],
+   "warranty": "1-year warranty",
+   "is_featured": true,
+   "is_trending": false,
+   "sort_order": 30,
+   "confidence": "low",
+   "source_handle": "spacex-starlink-high-speed-low-latency-satellite-dish",
+   "image": "/shop-assets/products/catalog/starlink-satellite-kit-standard.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "vestwood-1kwh-battery",
+   "name": "Vestwood 1 kWh Battery",
+   "brand": "Vestwoods",
+   "category_slug": "power-protection",
+   "price": 29999,
+   "compare_at_price": 35000,
+   "summary": "A 1 kWh battery for keeping routers and small loads running during power cuts.",
+   "long_description": "This 1 kWh battery stores power for routers, ONUs and small equipment.",
+   "details": [
+    "1 kWh capacity",
+    "For backup power"
+   ],
+   "specs_sheet": {
+    "Capacity": "1 kWh"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 10,
+   "confidence": "low",
+   "source_handle": "vestwood-1kwh-capacity-battery",
+   "image": "/shop-assets/products/catalog/vestwood-1kwh-battery.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "redsun-1kwh-power-backup",
+   "name": "RedSun 1 kWh Power Backup",
+   "brand": "RedSun",
+   "category_slug": "power-protection",
+   "price": 30000,
+   "compare_at_price": null,
+   "summary": "A 1 kWh power backup unit for routers, ONTs and small loads.",
+   "long_description": "This unit stores 1 kWh to keep network gear running during outages.",
+   "details": [
+    "1 kWh capacity",
+    "For backup power"
+   ],
+   "specs_sheet": {
+    "Capacity": "1 kWh"
+   },
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 20,
+   "confidence": "low",
+   "source_handle": "redsun-1kwh-power-backup",
+   "image": "/shop-assets/products/catalog/redsun-1kwh-power-backup.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "felicity-hope1000-portable-power-station",
+   "name": "Felicity HOPE1000 Portable Power Station",
+   "brand": "Felicity",
+   "category_slug": "power-protection",
+   "price": 31000,
+   "compare_at_price": null,
+   "summary": "A portable power station for keeping network gear, Starlink and electronics running during outages.",
+   "long_description": "The HOPE1000 is a portable power station for use in homes, shops and field sites.",
+   "details": [
+    "Portable power station",
+    "AC output",
+    "For backup use"
+   ],
+   "specs_sheet": {},
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": true,
+   "is_trending": true,
+   "sort_order": 30,
+   "confidence": "low",
+   "source_handle": "felicity-hope1000-portable-power-station",
+   "image": "/shop-assets/products/catalog/felicity-hope1000-portable-power-station.webp",
+   "hover_image": "/shop-assets/products/catalog/felicity-hope1000-portable-power-station-2.webp"
+  },
+  {
+   "slug": "cola-3600-plus",
+   "name": "Cola 3600 Plus",
+   "brand": "Generic",
+   "category_slug": "power-protection",
+   "price": 110000,
+   "compare_at_price": null,
+   "summary": "A high-capacity power backup unit for larger loads and extended outages.",
+   "long_description": "Sold as the Cola 3600 Plus; check capacity before ordering.",
+   "details": [
+    "High-capacity unit",
+    "For backup power"
+   ],
+   "specs_sheet": {},
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 40,
+   "confidence": "low",
+   "source_handle": "cola-3600-plus",
+   "image": "/shop-assets/products/catalog/cola-3600-plus.webp",
+   "hover_image": ""
+  },
+  {
+   "slug": "vestwoods-lithium-battery",
+   "name": "Vestwoods Lithium Battery",
+   "brand": "Vestwoods",
+   "category_slug": "power-protection",
+   "price": 64999,
+   "compare_at_price": null,
+   "summary": "A lithium battery for solar and backup systems.",
+   "long_description": "A lithium battery from Vestwoods for home and small-business power backup.",
+   "details": [
+    "Lithium battery",
+    "For solar or backup systems"
+   ],
+   "specs_sheet": {},
+   "in_box": [],
+   "warranty": "1-year warranty",
+   "is_featured": false,
+   "is_trending": false,
+   "sort_order": 50,
+   "confidence": "low",
+   "source_handle": "vestwoods-lithium-battery-by-haier",
+   "image": "/shop-assets/products/catalog/vestwoods-lithium-battery.webp",
+   "hover_image": ""
+  }
+ ]
+}

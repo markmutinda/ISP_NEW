@@ -227,9 +227,17 @@ class CompanySubscription(models.Model):
         # Active trial
         if self.status == 'trialing' and self.trial_ends_at and self.trial_ends_at > now:
             return True
-        
-        return False
-    
+
+        # Perpetual tenants (e.g. the demo workspace) never expire, regardless of
+        # stored status/dates. Only evaluated when the normal checks fail.
+        return self.is_perpetual
+
+    @property
+    def is_perpetual(self) -> bool:
+        """True when this subscription belongs to a never-expiring tenant (demo)."""
+        from apps.subscriptions.perpetual import is_perpetual_tenant
+        return is_perpetual_tenant(self)
+
     @property
     def is_on_trial(self) -> bool:
         """Check if currently on free trial"""
@@ -251,12 +259,14 @@ class CompanySubscription(models.Model):
     @property
     def trial_expired(self) -> bool:
         """Check if trial has expired without conversion"""
-        return (
+        expired = bool(
             self.is_trial and
             self.status == 'trialing' and
             self.trial_ends_at and
             self.trial_ends_at <= timezone.now()
         )
+        # Perpetual tenants (demo) never have an expired trial.
+        return expired and not self.is_perpetual
     
     @property
     def days_remaining(self) -> int:

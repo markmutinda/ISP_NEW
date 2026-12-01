@@ -231,6 +231,12 @@ class DemoModeReadOnlyMiddleware(MiddlewareMixin):
         '/api/v1/core/auth/otp/send/',
         '/api/v1/core/auth/otp/verify/',
         '/api/v1/core/auth/passkey/login/',
+        # Tenant AI assistant: chat/feedback/dismiss/delete only touch the
+        # assistant's own conversation tables, never ISP business data.
+        '/api/v1/ai/chat/',
+        '/api/v1/ai/feedback/',
+        '/api/v1/ai/insights/',
+        '/api/v1/ai/conversations/',
     )
 
     def process_request(self, request):
@@ -344,6 +350,11 @@ class AuditLogMiddleware(MiddlewareMixin):
 
         # Don't audit-log housekeeping calls that just mark own notifications read
         if request.path.endswith('/mark_all_read/') or request.path.endswith('/mark_as_read/'):
+            return response
+
+        # The AI assistant writes its own metadata-only audit rows; the generic
+        # logger would store the request body (the user's chat text).
+        if request.path.startswith('/api/v1/ai/'):
             return response
 
         if (
@@ -518,8 +529,13 @@ class SubscriptionEnforcementMiddleware(MiddlewareMixin):
                 'status': 'suspended',
             }, status=403)
 
+        # 5b. Perpetual tenants (demo workspace) are never locked for billing.
+        from apps.subscriptions.perpetual import is_perpetual_tenant
+        if tenant and is_perpetual_tenant(tenant):
+            return None
+
         # 6. Check subscription state
-        
+
         # Only enforce if we have a tenant and company
         if tenant and hasattr(request, 'company') and request.company:
             # Use public schema to access subscription models

@@ -22,6 +22,11 @@ from apps.subscriptions.models import (
 from apps.billing.models import Invoice, InvoiceItem
 from apps.customers.models import Customer
 from apps.subscriptions.system_accounts import get_tenant_billing_customer
+from apps.subscriptions.perpetual import (
+    ensure_perpetual_subscriptions,
+    is_perpetual_tenant,
+    perpetual_q,
+)
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -108,8 +113,9 @@ def _subscription_invoice_reminder_settings():
 
 
 def _tenant_invoice_admins(tenant):
-    from .reminder_recipients import tenant_billing_recipients
-    return tenant_billing_recipients(tenant)
+    """Account owner first, then every extra notification contact that wants renewal reminders."""
+    from .reminder_recipients import tenant_billing_recipients, with_extra_billing_contacts
+    return with_extra_billing_contacts(tenant, tenant_billing_recipients(tenant))
 
 
 def _recipient_name(recipient):
@@ -462,6 +468,8 @@ def _get_reminder_cycle_for_tenant(tenant_id):
         raise ValueError("This tenant subscription is cancelled and cannot receive a payment reminder.")
     tenant = subscription.company.tenant
     now = timezone.now()
+    if is_perpetual_tenant(tenant):
+        raise ValueError("This workspace has a perpetual subscription; no payment reminders apply.")
     cycle = (
         BillingCycle.objects.filter(
             tenant=tenant,
@@ -542,7 +550,7 @@ def send_subscription_invoice_reminder_for_cycle(
         raise ValueError("No active tenant account admin was found. Update the tenant's account contact before sending.")
     recipient = recipients[0]
     channel_fields = {'sms': 'phone_number', 'email': 'email', 'in_app': 'id'}
-    if not any(recipient.get(channel_fields[channel]) for channel in channels):
+    if not any(r.get(channel_fields[channel]) for r in recipients for channel in channels):
         raise ValueError("The tenant account admin has no valid contact for the selected channels. Update their contact details before sending.")
 
     sms_sender = PlatformSMSSender() if "sms" in channels else None
@@ -554,7 +562,7 @@ def send_subscription_invoice_reminder_for_cycle(
         from apps.notifications.services.notification_manager import NotificationManager
 
         manager = NotificationManager()
-        for recipient in recipients[:1]:
+        for recipient in recipients:
             email = recipient.get("email")
             phone = recipient.get("phone_number")
             user_id = recipient.get("id")
@@ -898,6 +906,15 @@ def _sync_net_bill_invoice_usage_items(cycle, invoice, *, actual_hotspot_revenue
         return invoice
 
 
+def _safe_ensure_perpetual_subscriptions():
+    """Cheap, idempotent self-heal for never-expiring tenants; never raises."""
+    try:
+        for line in ensure_perpetual_subscriptions():
+            logger.info("perpetual-subscription: %s", line)
+    except Exception:
+        logger.exception("ensure_perpetual_subscriptions failed")
+
+
 def _trial_duration_days(subscription) -> int:
     started_at = getattr(subscription, 'trial_started_at', None)
     ends_at = getattr(subscription, 'trial_ends_at', None)
@@ -909,13 +926,16 @@ def _trial_duration_days(subscription) -> int:
 @shared_task
 def generate_metered_invoices():
     now = timezone.now()
-    
+    _safe_ensure_perpetual_subscriptions()
+
     # 1. Find active cycles that are due soon enough to notify before lockout.
     ended_cycles = BillingCycle.objects.filter(
         status='active',
         end_date__lte=now + timedelta(days=5)
     ).exclude(
         subscription__status='trialing'
+    ).exclude(
+        perpetual_q('tenant__')  # perpetual tenants (demo) are never invoiced
     ).select_related('tenant', 'subscription', 'subscription__plan')
     
     if not ended_cycles.exists():
@@ -1144,6 +1164,8 @@ def _run_subscription_invoice_reminder_sweep():
     send_expired_notice = settings_payload.get("send_expired_notice", True)
     cycles = BillingCycle.objects.filter(status__in=["active", "invoiced"]).exclude(
         subscription__status="trialing",
+    ).exclude(
+        perpetual_q("tenant__"),  # perpetual tenants (demo) never get reminders
     ).select_related(
         "tenant",
         "tenant__company",
@@ -1189,11 +1211,18 @@ def _run_subscription_invoice_reminder_sweep():
             reminded_tenants.add(cycle.tenant_id)
             target_date = _invoice_reminder_target_date(invoice, cycle)
 
+            handled_channels = {}
+
             def already_handled(channel):
-                if _auto_reminder_already_handled(cycle.tenant, channel, milestone, target_date, today):
-                    sent["skipped"] += 1
-                    return True
-                return False
+                # Decided once per channel before any recipient's delivery row is
+                # written, so extra contacts are not mistaken for a repeat send.
+                if channel not in handled_channels:
+                    handled_channels[channel] = _auto_reminder_already_handled(
+                        cycle.tenant, channel, milestone, target_date, today,
+                    )
+                    if handled_channels[channel]:
+                        sent["skipped"] += 1
+                return handled_channels[channel]
 
             tenant_name = getattr(getattr(cycle.tenant, "company", None), "name", None) or cycle.tenant.subdomain
             subject, message, sms_message = _invoice_reminder_copy(
@@ -1217,7 +1246,7 @@ def _run_subscription_invoice_reminder_sweep():
                 from apps.notifications.services.notification_manager import NotificationManager
 
                 manager = NotificationManager()
-                for recipient in recipients[:1]:
+                for recipient in recipients:
                     email = recipient.get("email")
                     phone = recipient.get("phone_number")
                     user_id = recipient.get("id")
@@ -1432,6 +1461,7 @@ def check_trial_lifecycle():
     """
     from apps.subscriptions.models import CompanySubscription
     now = timezone.now()
+    _safe_ensure_perpetual_subscriptions()
 
     # ── Warning: 48 hours before trial ends (Day 12) ──
     warning_window_start = now + timedelta(hours=46)
@@ -1442,7 +1472,7 @@ def check_trial_lifecycle():
         is_trial=True,
         trial_ends_at__gte=warning_window_start,
         trial_ends_at__lte=warning_window_end,
-    ).select_related('company')
+    ).exclude(perpetual_q('company__tenant__')).select_related('company')
 
     warned = 0
     for sub in expiring_soon:
@@ -1468,7 +1498,7 @@ def check_trial_lifecycle():
         status='trialing',
         is_trial=True,
         trial_ends_at__lt=now,
-    ).select_related('company')
+    ).exclude(perpetual_q('company__tenant__')).select_related('company')
 
     locked = 0
     for sub in expired_trials:
@@ -1512,6 +1542,7 @@ def enforce_billing_grace_period():
     """
     from apps.subscriptions.models import BillingCycle
     now = timezone.now()
+    _safe_ensure_perpetual_subscriptions()
 
     # ── Day 33 Warning: Grace expires in ~24 hours ──
     warn_start = now + timedelta(hours=22)
@@ -1521,7 +1552,7 @@ def enforce_billing_grace_period():
         status='invoiced',
         grace_ends_at__gte=warn_start,
         grace_ends_at__lte=warn_end,
-    ).select_related('tenant', 'subscription', 'subscription__company')
+    ).exclude(perpetual_q('tenant__')).select_related('tenant', 'subscription', 'subscription__company')
 
     warned = 0
     for cycle in warning_cycles:
@@ -1544,7 +1575,7 @@ def enforce_billing_grace_period():
     expired_cycles = BillingCycle.objects.filter(
         status='invoiced',
         grace_ends_at__lt=now,
-    ).select_related('tenant', 'subscription', 'subscription__company')
+    ).exclude(perpetual_q('tenant__')).select_related('tenant', 'subscription', 'subscription__company')
 
     locked = 0
     for cycle in expired_cycles:
@@ -1805,6 +1836,8 @@ def refresh_metered_billing_estimates():
     active_companies = Company.objects.filter(
         subscription__plan__is_metered=True,
         subscription__status__in=['active', 'trialing'],
+    ).exclude(
+        perpetual_q('tenant__')  # no billing cycles for perpetual tenants (demo)
     ).select_related('subscription__plan', 'tenant')
 
     refreshed = 0

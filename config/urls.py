@@ -85,6 +85,9 @@ api_urlpatterns = [
     # ─────────────────────────────────────────────────────────────
     path('subscriptions/', include('apps.subscriptions.urls')),
     path('shop/', include('apps.shop.urls')),
+
+    # Tenant AI assistant (Gemini, read-only tools; Phase 0-2)
+    path('ai/', include('apps.ai_assistant.urls')),
     
     # ISP Payout Configuration (under core/)
     # These use urls from subscriptions.urls.payout_urlpatterns

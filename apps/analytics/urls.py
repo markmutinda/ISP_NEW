@@ -29,6 +29,7 @@ from .frontend_contract_views import (
 )
 from .views_ticker import RecentPaymentsTickerView  # NEW: Import ticker view
 from .views_pdf import AnalyticsReportPDFView
+from .wrapped_views import WrappedStatusView, WrappedPayloadView, WrappedEventView
 
 app_name = 'analytics'
 
@@ -83,4 +84,9 @@ urlpatterns = [
     # ============================================================
     path('payments-ticker/', RecentPaymentsTickerView.as_view(), name='payments-ticker'),
     path('reports-pdf/', AnalyticsReportPDFView.as_view(), name='analytics-reports-pdf'),
+
+    # Netily Wrapped (year in review)
+    path('wrapped/status/', WrappedStatusView.as_view(), name='wrapped-status'),
+    path('wrapped/<int:year>/', WrappedPayloadView.as_view(), name='wrapped-payload'),
+    path('wrapped/<int:year>/events/', WrappedEventView.as_view(), name='wrapped-events'),
 ]

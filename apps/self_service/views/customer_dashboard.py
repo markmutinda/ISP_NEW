@@ -303,16 +303,19 @@ class CustomerDashboardView(APIView):
         try:
             invoices = Invoice.objects.filter(
                 customer=customer,
-                status__in=['PENDING', 'OVERDUE', 'pending', 'overdue']
-            ).order_by('-created_at')[:10]
-            
+                status__in=['ISSUED', 'SENT', 'PARTIAL', 'OVERDUE'],
+                balance__gt=0,
+            ).order_by('due_date', 'id')[:10]
+
             return [
                 {
                     'id': inv.id,
                     'invoice_number': inv.invoice_number,
-                    'amount': str(inv.amount),
+                    'amount': f"{inv.balance:.2f}",
+                    'balance': f"{inv.balance:.2f}",
+                    'total_amount': f"{inv.total_amount:.2f}",
                     'due_date': inv.due_date.isoformat() if inv.due_date else None,
-                    'status': inv.status.lower() if inv.status else 'pending',
+                    'status': (inv.status or 'ISSUED').lower(),
                 }
                 for inv in invoices
             ]

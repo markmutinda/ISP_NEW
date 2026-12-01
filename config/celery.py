@@ -407,6 +407,13 @@ app.conf.beat_schedule = {
         'schedule': crontab(minute='*/3'),
         'options': {'queue': 'radius'}
     },
+
+    # Netily Wrapped: nightly refresh in December plus the 1 Jan final freeze (the task no-ops otherwise)
+    'compute-netily-wrapped-daily': {
+        'task': 'apps.analytics.tasks.compute_wrapped_all',
+        'schedule': crontab(hour=2, minute=30),
+        'options': {'queue': 'default'}
+    },
 }
 
 # ════════════════════════════════════════════════════════════════════════════

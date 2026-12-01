@@ -79,6 +79,7 @@ class RouterSerializer(serializers.ModelSerializer):
             # Captive Portal Customisation
             'template_id', 'hotspot_name', 'support_phone', 'announcement_text', 'logo',
             'hide_plan_speed', 'portal_font',
+            'holiday_template_id', 'holiday_start', 'holiday_end', 'holiday_preset',
             'maintenance_mode', 'maintenance_message',
             # Remote access ports (HAProxy managed)
             'winbox_remote_port', 'api_remote_port', 'remote_access_url',
@@ -123,6 +124,10 @@ class RouterSerializer(serializers.ModelSerializer):
 
             # Captive portal UI fields - allow read/write
             'template_id': {'required': False},
+            'holiday_template_id': {'required': False, 'allow_null': True},
+            'holiday_start': {'required': False, 'allow_null': True},
+            'holiday_end': {'required': False, 'allow_null': True},
+            'holiday_preset': {'required': False, 'allow_blank': True},
             'hotspot_name': {'required': False, 'allow_blank': True},
             'support_phone': {'required': False, 'allow_blank': True},
             'announcement_text': {'required': False, 'allow_blank': True},
@@ -243,5 +248,18 @@ class RouterSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {"ip_address": "A router with this IP address already exists in this company."}
                 )
-        
+
+        # Holiday theme: a Christmas template (list/grid encodings allowed) with a valid window
+        if {'holiday_template_id', 'holiday_start', 'holiday_end'} & set(data):
+            from apps.core.seasonal import HOTSPOT_HOLIDAY_TEMPLATES, validate_window
+            inst = self.instance
+            tpl = data.get('holiday_template_id', getattr(inst, 'holiday_template_id', None))
+            if tpl:
+                if int(tpl) % 100 not in HOTSPOT_HOLIDAY_TEMPLATES:
+                    raise serializers.ValidationError({'holiday_template_id': 'Choose a Christmas theme.'})
+                error = validate_window(data.get('holiday_start', getattr(inst, 'holiday_start', None)),
+                                        data.get('holiday_end', getattr(inst, 'holiday_end', None)))
+                if error:
+                    raise serializers.ValidationError({'holiday_start': error})
+
         return data

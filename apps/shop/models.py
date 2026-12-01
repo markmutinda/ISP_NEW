@@ -80,6 +80,7 @@ class Product(models.Model):
     compare_at_price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     image = models.CharField(max_length=500, blank=True, default='')
     hover_image = models.CharField(max_length=500, blank=True, default='')
+    summary = models.CharField(max_length=200, blank=True, default='')   # one-line pitch for cards and SEO
     long_description = models.TextField(blank=True, default='')
     details = models.JSONField(default=list, blank=True)           # Specifications bullets
     materials = models.JSONField(default=list, blank=True)         # "In the box"

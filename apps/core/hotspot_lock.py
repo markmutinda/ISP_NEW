@@ -40,6 +40,15 @@ def _compute(schema_name):
     if not row:
         return {"locked": False}
 
+    # Perpetual tenants (demo) are never locked.
+    from apps.subscriptions.perpetual import is_perpetual_tenant
+    if is_perpetual_tenant(schema_name):
+        return {
+            "locked": False,
+            "phone": row["company__phone_number"] or "",
+            "name": row["company__name"] or "",
+        }
+
     now = timezone.now()
     st = row["status"]
     end = row["current_period_end"]

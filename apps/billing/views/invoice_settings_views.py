@@ -17,26 +17,47 @@ class InvoiceSettingsView(APIView):
     permission_classes = [IsAuthenticated, HasRoleAccessPolicy]
     required_rbac_path = "/admin/settings/billing"
 
+    BOOL_FIELDS = ('auto_generate_enabled', 'notify_sms', 'notify_email', 'notify_portal',
+                   'attach_pdf', 'reminders_enabled', 'reminder_sms')
+
+    @staticmethod
+    def _data(s):
+        return {
+            'auto_generate_enabled': s.auto_generate_enabled,
+            'days_before_expiry': s.days_before_expiry,
+            'notify_sms': s.notify_sms,
+            'notify_email': s.notify_email,
+            'notify_portal': s.notify_portal,
+            'attach_pdf': s.attach_pdf,
+            'reminders_enabled': s.reminders_enabled,
+            'reminder_sms': s.reminder_sms,
+            'reminder_days_before_due': s.reminder_days_before_due,
+            'overdue_reminder_days': s.overdue_reminder_days or [],
+        }
+
     def get(self, request):
         from apps.billing.models.billing_models import InvoiceSettings
-        settings = InvoiceSettings.get_settings()
-        return Response({
-            'auto_generate_enabled': settings.auto_generate_enabled,
-            'days_before_expiry': settings.days_before_expiry,
-        })
+        return Response(self._data(InvoiceSettings.get_settings()))
 
     def patch(self, request):
         from apps.billing.models.billing_models import InvoiceSettings
-        settings = InvoiceSettings.get_settings()
-        if 'auto_generate_enabled' in request.data:
-            settings.auto_generate_enabled = bool(request.data['auto_generate_enabled'])
-        if 'days_before_expiry' in request.data:
-            settings.days_before_expiry = int(request.data['days_before_expiry'])
-        settings.save()
-        return Response({
-            'auto_generate_enabled': settings.auto_generate_enabled,
-            'days_before_expiry': settings.days_before_expiry,
-        })
+        s = InvoiceSettings.get_settings()
+        data = request.data
+        for f in self.BOOL_FIELDS:
+            if f in data:
+                setattr(s, f, bool(data[f]))
+        try:
+            if 'days_before_expiry' in data:
+                s.days_before_expiry = max(0, min(60, int(data['days_before_expiry'])))
+            if 'reminder_days_before_due' in data:
+                s.reminder_days_before_due = max(1, min(30, int(data['reminder_days_before_due'])))
+            if 'overdue_reminder_days' in data:
+                days = sorted({int(d) for d in (data['overdue_reminder_days'] or []) if 0 < int(d) <= 90})
+                s.overdue_reminder_days = days[:5]
+        except (TypeError, ValueError):
+            return Response({'error': 'Day values must be whole numbers'}, status=400)
+        s.save()
+        return Response(self._data(s))
 
 
 class HotspotPruneSettingsView(APIView):
@@ -139,7 +160,8 @@ class InvoicePDFView(APIView):
             return Response({'error': 'Invoice not found'}, status=404)
 
         try:
-            pdf_bytes = build_invoice_pdf(invoice, request)
+            from apps.core.pdf_reports import tenant_portal_url
+            pdf_bytes = build_invoice_pdf(invoice, request, portal_url=tenant_portal_url(request=request))
         except Exception:
             logger.exception(f"PDF generation failed for invoice {invoice_id}")
             return Response({'error': 'PDF generation failed'}, status=500)

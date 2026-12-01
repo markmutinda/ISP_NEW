@@ -229,6 +229,11 @@ class Router(AuditMixin):
         default=1,
         help_text="UI template for captive portal (1-7)"
     )
+    # Holiday theme booked for a date window; template_id shows outside it
+    holiday_template_id = models.IntegerField(null=True, blank=True)
+    holiday_start = models.DateField(null=True, blank=True)
+    holiday_end = models.DateField(null=True, blank=True)
+    holiday_preset = models.CharField(max_length=20, blank=True, default='')
     hotspot_name = models.CharField(
         max_length=100, blank=True, default='',
         help_text="Display name on the captive portal (e.g. 'Mjengo Fast Wi-Fi')"

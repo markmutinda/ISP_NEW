@@ -45,6 +45,7 @@ class ProductSerializer(serializers.ModelSerializer):
     currency = serializers.CharField(read_only=True)
     compareAtPrice = serializers.FloatField(source="compare_at_price", read_only=True)
     hoverImage = serializers.SerializerMethodField()
+    summary = serializers.CharField(read_only=True)
     longDescription = serializers.CharField(source="long_description", read_only=True)
     specsSheet = serializers.JSONField(source="specs_sheet", read_only=True)
     madeIn = serializers.CharField(source="made_in", read_only=True)
@@ -56,7 +57,7 @@ class ProductSerializer(serializers.ModelSerializer):
     class Meta:
         model = Product
         fields = ["id", "name", "brand", "category", "categorySlug", "price", "currency", "compareAtPrice", "image",
-                  "hoverImage", "longDescription", "details", "materials", "care", "specsSheet",
+                  "hoverImage", "summary", "longDescription", "details", "materials", "care", "specsSheet",
                   "warranty", "madeIn", "sizes", "colors", "inStock", "isFeatured", "isTrending", "createdAt"]
         read_only_fields = fields
 

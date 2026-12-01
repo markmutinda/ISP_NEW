@@ -89,6 +89,7 @@ def send_subscription_expiry_reminders():
     period_end) via SubscriptionReminderLog.
     """
     from .models import CompanySubscription, SubscriptionReminderLog
+    from .perpetual import perpetual_q
 
     now = timezone.now()
     sent = skipped = failed = 0
@@ -97,6 +98,7 @@ def send_subscription_expiry_reminders():
         subs = (
             CompanySubscription.objects
             .filter(status='active', is_trial=False)
+            .exclude(perpetual_q('company__tenant__'))  # demo never gets expiry SMS
             .select_related('company', 'plan', 'company__tenant')
         )
 

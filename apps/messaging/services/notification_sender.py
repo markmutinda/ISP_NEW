@@ -624,34 +624,72 @@ class SMSNotifier:
     # REMOVED: pppoe_suspended, pppoe_resumed, pppoe_plan_changed (no longer used)
 
     @staticmethod
-    def pppoe_invoice_issued(customer, invoice, schema_name: str = None) -> bool:
-        """Called when an invoice is issued."""
-        s = _get_notif_settings()
-        if s and not s.pppoe_payment_confirmation:
-            return False
+    def _invoice_context(customer, invoice, portal_link: str = "") -> dict:
+        ctx = _get_customer_context(customer)
+        balance = invoice.balance if invoice.balance is not None else invoice.total_amount
+        amount_fmt = f"{float(invoice.total_amount or 0):,.0f}"
+        balance_fmt = f"{float(balance or 0):,.0f}"
+        invoice_no = invoice.invoice_number or str(invoice.id)
+        ctx.update({
+            'amount': amount_fmt,
+            'amount_due': f"KES {balance_fmt}",
+            'balance': balance_fmt,
+            'invoice_number': invoice_no,
+            'invoice_no': invoice_no,
+            'due_date': invoice.due_date.strftime('%d %b %Y') if invoice.due_date else 'N/A',
+            'portal_link': portal_link or '',
+        })
+        return ctx
+
+    @staticmethod
+    def pppoe_invoice_issued(customer, invoice, schema_name: str = None,
+                             portal_link: str = "", force: bool = False) -> bool:
+        """
+        New invoice SMS. Whether it is sent at all is decided by the tenant's
+        invoice settings (see billing.services.invoice_notifications).
+        `force` bypasses the once-per-invoice guard for a deliberate admin resend.
+        """
         phone = _fmt_phone(_customer_phone(customer))
         if not phone:
             return False
 
-        ctx = _get_customer_context(customer)
-
-        due_date_str = invoice.due_date.strftime('%d %b %Y') if invoice.due_date else 'N/A'
-        amount_fmt = f"{float(invoice.total_amount):,.0f}"
-        invoice_no = invoice.invoice_number or str(invoice.id)
-
-        ctx['amount'] = amount_fmt
-        ctx['amount_due'] = f"KES {amount_fmt}"
-        ctx['invoice_number'] = invoice_no
-        ctx['invoice_no'] = invoice_no
-        ctx['due_date'] = due_date_str
-
+        ctx = SMSNotifier._invoice_context(customer, invoice, portal_link)
+        first = ctx.get('first_name') or ctx['name']
+        link = f" View & pay: {portal_link}" if portal_link else " Pay to stay connected."
         default_msg = (
-            f"Hi {ctx['name']}, invoice #{invoice_no} of KES {amount_fmt} "
-            f"is due on {due_date_str}. Pay to avoid disconnection."
+            f"Hi {first}, invoice {ctx['invoice_no']} for KES {ctx['amount']} "
+            f"is due {ctx['due_date']}.{link}"
         )
         msg = _get_rendered_message('pppoe_invoice_issued', default_msg, **ctx)
-        return _send_once(f"invoice:{invoice.id}", phone, msg, ttl=3600,
-                          schema_name=schema_name, customer_id=customer.id, 
+        from django.utils import timezone as _tz
+        key = f"invoice:{invoice.id}" + (f":resend:{_tz.now():%Y%m%d%H%M%S}" if force else "")
+        return _send_once(key, phone, msg, ttl=3600,
+                          schema_name=schema_name, customer_id=customer.id,
+                          recipient_name=ctx['name'])
+
+    @staticmethod
+    def pppoe_invoice_reminder(customer, invoice, stage: str, schema_name: str = None,
+                               portal_link: str = "") -> bool:
+        """Reminder for an unpaid invoice. `stage` is e.g. 'before:2', 'due', 'overdue:3'."""
+        phone = _fmt_phone(_customer_phone(customer))
+        if not phone:
+            return False
+
+        ctx = SMSNotifier._invoice_context(customer, invoice, portal_link)
+        first = ctx.get('first_name') or ctx['name']
+        if stage.startswith('overdue'):
+            days = stage.split(':', 1)[-1]
+            when = f"is {days} days overdue"
+        elif stage == 'due':
+            when = "is due today"
+        else:
+            when = f"is due {ctx['due_date']}"
+        ctx['when'] = when
+        link = f" Pay: {portal_link}" if portal_link else ""
+        default_msg = f"Hi {first}, invoice {ctx['invoice_no']} (KES {ctx['balance']}) {when}.{link}"
+        msg = _get_rendered_message('pppoe_invoice_reminder', default_msg, **ctx)
+        return _send_once(f"invoice:{invoice.id}:reminder:{stage}", phone, msg, ttl=86400,
+                          schema_name=schema_name, customer_id=customer.id,
                           recipient_name=ctx['name'])
 
     # ─────────────────────────────────────────────────────────────────

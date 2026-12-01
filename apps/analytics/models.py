@@ -127,3 +127,24 @@ class CustomerChurnEvent(models.Model):
 
     def __str__(self):
         return f"{self.customer} - {self.reason} ({self.created_at.date()})"
+
+class NetilyWrapped(models.Model):
+    """One stored "Netily Wrapped" payload per year (lives in the tenant schema)."""
+
+    year = models.PositiveSmallIntegerField(unique=True)
+    payload = models.JSONField(default=dict, blank=True)
+    version = models.PositiveSmallIntegerField(default=1)
+    computed_at = models.DateTimeField(null=True, blank=True)
+    first_viewed_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    shared_at = models.DateTimeField(null=True, blank=True)
+    # Reserved for the public share page (later)
+    share_revenue = models.BooleanField(default=False)
+    share_token = models.CharField(max_length=64, blank=True, null=True, unique=True)
+
+    class Meta:
+        app_label = 'analytics'
+        ordering = ['-year']
+
+    def __str__(self):
+        return f"Netily Wrapped {self.year}"
