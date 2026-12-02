@@ -325,6 +325,7 @@ class PaymentUnlockTests(SimpleTestCase):
             current_period_end=now - timedelta(days=1),
             status='past_due',
             ensure_billing_anchor=MagicMock(),
+            begin_new_period=MagicMock(),
             next_period_end=MagicMock(return_value=now + timedelta(days=30)),
             save=MagicMock(),
         )

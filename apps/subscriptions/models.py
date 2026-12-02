@@ -307,10 +307,25 @@ class CompanySubscription(models.Model):
         """
         start = start or self.current_period_end or timezone.now()
         anchor_day = self._anchor_day_from(start)
-        months = 12 * periods if self.billing_period == 'yearly' else periods
+        end = start
+        for _ in range(max(1, int(periods))):
+            end = self._one_period_end(end, anchor_day)
+        return end
+
+    def _one_period_end(self, start, anchor_day: int):
+        months = 12 if self.billing_period == 'yearly' else 1
         end = self._add_months(start, months, anchor_day)
         while end <= start:
             end = self._add_months(end, months, anchor_day)
+        # Never hand out more than one period. A start that sits before the
+        # anchor day (a lapsed tenant paying on the 2nd with a 28th anchor)
+        # would otherwise land on the anchor a whole month later: ~57 days.
+        # Fall back to the anchor inside the period instead.
+        longest = timedelta(days=366 if months == 12 else 31)
+        if end - start > longest:
+            earlier = self._add_months(start, months - 1, anchor_day)
+            if earlier > start:
+                end = earlier
         return end
 
     def ensure_billing_anchor(self, paid_at=None):
@@ -318,6 +333,18 @@ class CompanySubscription(models.Model):
             anchor_source = paid_at or self.current_period_start or timezone.now()
             self.billing_anchor_day = max(1, min(31, int(anchor_source.day)))
         return self.billing_anchor_day
+
+    def begin_new_period(self, start, periods: int = 1):
+        """
+        Start a fresh billing period at ``start`` (a lapsed renewal, a trial
+        conversion or a manual reactivation) and make that day the billing day,
+        so the tenant gets exactly one full period, not a stretch snapped to
+        an old anchor.
+        """
+        self.billing_anchor_day = max(1, min(31, int(start.day)))
+        self.current_period_start = start
+        self.current_period_end = self.next_period_end(start, periods)
+        return self.current_period_end
     
     def extend_subscription(self, periods: int = 1):
         """
@@ -336,14 +363,14 @@ class CompanySubscription(models.Model):
         
         with transaction.atomic():
             now = timezone.now()
-            self.ensure_billing_anchor(now)
 
-            # If expired/past_due, start the new cycle from right now
+            # If expired/past_due, start a fresh cycle from right now; today
+            # becomes the billing day so the tenant gets exactly one month.
             if self.current_period_end < now:
-                self.current_period_start = now
-                self.current_period_end = self.next_period_end(now, periods)
+                self.begin_new_period(now, periods)
             else:
-                # Extend from current end if they paid early
+                # Extend from current end if they paid early (billing day kept)
+                self.ensure_billing_anchor(now)
                 self.current_period_start = self.current_period_end
                 self.current_period_end = self.next_period_end(self.current_period_end, periods)
             
@@ -433,28 +460,22 @@ class CompanySubscription(models.Model):
             
             self.billing_period = billing_period
             self.converted_from_trial_at = now
-            self.ensure_billing_anchor(paid_at)
-            
+
             if defer_to_trial_end and self.trial_ends_at and self.trial_ends_at > now:
                 # DEFERRED: Payment accepted but billing starts when trial expires
                 # Keep trial active, set billing cycle to start at trial end
                 cycle_start = self.trial_ends_at
                 self.is_trial = False
                 self.status = 'active'
-                
-                cycle_end = self.next_period_end(cycle_start)
-                
-                # Period starts at trial end
-                self.current_period_start = cycle_start
-                self.current_period_end = cycle_end
+
+                # Period starts at trial end; that day becomes the billing day
+                cycle_end = self.begin_new_period(cycle_start)
             else:
                 # IMMEDIATE: Billing starts now, trial ends immediately
                 self.is_trial = False
                 self.status = 'active'
-                self.current_period_start = now
-                
-                self.current_period_end = self.next_period_end(now)
-                
+                self.begin_new_period(now)
+
                 cycle_start = now
                 cycle_end = self.current_period_end
             

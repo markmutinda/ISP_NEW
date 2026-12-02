@@ -4105,9 +4105,7 @@ class SubscriptionInvoiceReconcileView(APIView):
                     subscription.converted_from_trial_at = subscription.converted_from_trial_at or now
                     update_fields.extend(["is_trial", "converted_from_trial_at"])
                 if not subscription.current_period_end or subscription.current_period_end <= now:
-                    subscription.current_period_start = now
-                    subscription.ensure_billing_anchor(now)
-                    subscription.current_period_end = subscription.next_period_end(now)
+                    subscription.begin_new_period(now)
                     update_fields.extend(["current_period_start", "current_period_end", "billing_anchor_day"])
             subscription.save(update_fields=list(dict.fromkeys(update_fields)))
         elif sync_tenant_access:
@@ -4122,9 +4120,7 @@ class SubscriptionInvoiceReconcileView(APIView):
                     subscription.converted_from_trial_at = subscription.converted_from_trial_at or now
                     update_fields.extend(["is_trial", "converted_from_trial_at"])
                 if not subscription.current_period_end or subscription.current_period_end <= now:
-                    subscription.current_period_start = now
-                    subscription.ensure_billing_anchor(now)
-                    subscription.current_period_end = subscription.next_period_end(now)
+                    subscription.begin_new_period(now)
                     update_fields.extend(["current_period_start", "current_period_end", "billing_anchor_day"])
             subscription.save(update_fields=list(dict.fromkeys(update_fields)))
 
