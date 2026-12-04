@@ -277,11 +277,5 @@ class HotspotVoucherDetailView(APIView):
         if not voucher:
             return Response({'error': 'Voucher not found'}, status=status.HTTP_404_NOT_FOUND)
 
-        if voucher.status == 'USED':
-            return Response(
-                {'error': 'Cannot delete a used voucher'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
         voucher.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)

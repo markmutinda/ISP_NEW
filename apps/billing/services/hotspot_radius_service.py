@@ -61,6 +61,30 @@ class HotspotRadiusService:
         if updated:
             logger.info(f"Closed {updated} stale radacct row(s) for {username} before reissue")
         return updated
+
+    def _data_used_bytes(self, username: str) -> int:
+        """
+        Bytes (in+out) used by this access code since its current subscription
+        period started (latest active/paid HotspotSession.activated_at).
+        Survives disconnects/reconnects; resets on renewal. 2 light indexed queries.
+        """
+        from django.db.models import Sum
+        from apps.billing.models.hotspot_models import HotspotSession
+
+        since = (
+            HotspotSession.objects
+            .filter(access_code=username, activated_at__isnull=False,
+                    status__in=('active', 'paid'))
+            .order_by('-activated_at')
+            .values_list('activated_at', flat=True)
+            .first()
+        )
+        if not since:
+            return 0
+        agg = RadAcct.objects.filter(
+            username=username, acctstarttime__gte=since
+        ).aggregate(i=Sum('acctinputoctets'), o=Sum('acctoutputoctets'))
+        return int(agg['i'] or 0) + int(agg['o'] or 0)
     
     def create_hotspot_credentials(
         self,
@@ -236,6 +260,23 @@ class HotspotRadiusService:
                     reply_attributes['Mikrotik-Total-Limit'] = str(data_bytes)
                 except (ValueError, TypeError):
                     logger.warning(f"Invalid data_limit_value for plan {plan.name}: {plan.data_limit_value}")
+            
+            # ── Remaining-data enforcement (plan caps only; FUP caps have their own windows) ──
+            _cap = reply_attributes.get('Mikrotik-Total-Limit')
+            _fup_cap = bool(fup_policy and fup_policy.reset_period != 'PEAK_HOURS')
+            if _cap and not _fup_cap:
+                remaining = int(_cap) - self._data_used_bytes(username)
+                if remaining <= 0:
+                    # Data exhausted for this subscription period: block re-login
+                    check_attributes['Auth-Type'] = 'Reject'
+                    reply_attributes.pop('Mikrotik-Total-Limit', None)
+                    logger.info(f"Hotspot data exhausted for {username}; login rejected until renewal")
+                elif remaining >= 2 ** 32:
+                    # Mikrotik-Total-Limit is 32-bit; larger caps need the gigawords attribute
+                    reply_attributes['Mikrotik-Total-Limit'] = str(remaining & 0xFFFFFFFF)
+                    reply_attributes['Mikrotik-Total-Limit-Gigawords'] = str(remaining >> 32)
+                else:
+                    reply_attributes['Mikrotik-Total-Limit'] = str(remaining)
             
             # FIX: Idle timeout - only set if the plan explicitly defines one.
             # Do NOT set a hardcoded idle timeout — it kicks users off when their
