@@ -47,6 +47,26 @@ server default {
         }
         else {
             expiration
+
+            # Hotspot data cap: remaining = plan cap - bytes used since this subscription period began.
+            # Returns "remaining|low32|high32" or "none" (no cap / no session). Fail-open on SQL error.
+            update control {
+                Tmp-String-2 := "%{sql:SELECT COALESCE((SELECT t.rem::text||'|'||MOD(t.rem, 4294967296)::text||'|'||(t.rem / 4294967296)::text FROM (SELECT GREATEST(p.data_limit_mb::bigint * 1048576 - COALESCE((SELECT SUM(COALESCE(a.acctinputoctets,0) + COALESCE(a.acctoutputoctets,0)) FROM %{control:Tmp-String-0}.radacct a WHERE a.username = s.access_code AND a.acctstarttime >= s.activated_at), 0), 0) AS rem FROM %{control:Tmp-String-0}.billing_hotspotsession s JOIN %{control:Tmp-String-0}.billing_hotspotplan p ON p.id = s.plan_id WHERE s.access_code = '%{SQL-User-Name}' AND s.status IN ('active','paid') AND s.activated_at IS NOT NULL AND p.data_limit_mb IS NOT NULL AND p.data_limit_mb > 0 ORDER BY s.activated_at DESC LIMIT 1) t), 'none')}"
+            }
+
+            if (&control:Tmp-String-2 =~ /^([0-9]+)\|([0-9]+)\|([0-9]+)$/) {
+                if ("%{1}" == "0") {
+                    reject
+                }
+                update reply {
+                    Mikrotik-Total-Limit := "%{2}"
+                }
+                if ("%{3}" != "0") {
+                    update reply {
+                        Mikrotik-Total-Limit-Gigawords := "%{3}"
+                    }
+                }
+            }
         }
 
         logintime
