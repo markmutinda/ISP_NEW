@@ -403,3 +403,41 @@ class AdminShopImageUploadView(APIView):
         upload.seek(0)
         name = default_storage.save(f"shop/products/{uuid.uuid4().hex}.{ext}", upload)
         return Response({"url": request.build_absolute_uri(default_storage.url(name))}, status=status.HTTP_201_CREATED)
+
+
+class AdminStarterCatalogView(APIView):
+    """The scraped starter catalogue (apps/shop/data/catalog.json). Superadmins only.
+
+    GET  shows how many starter products are already in the shop (and editable).
+    POST adds the ones that are missing. It never overwrites a product or category
+    that already exists, so edits made in the console are kept. A starter product
+    the superadmin deleted is added again only when they choose to import.
+    """
+    permission_classes = [IsAuthenticated, IsSuperAdmin]
+
+    def get(self, request):
+        from .services.catalog import catalog_status
+        return Response(catalog_status())
+
+    def post(self, request):
+        from django.db import IntegrityError
+
+        from .services.catalog import catalog_status, import_catalog
+
+        dry_run = str(request.data.get("dry_run", "")).lower() in ("1", "true")
+        try:
+            result = import_catalog(dry_run=dry_run)
+        except IntegrityError:
+            # The whole import is one transaction, so nothing was saved. Usually a
+            # second import running at the same time, or a hand-made record clashing.
+            return Response(
+                {"detail": "The import clashed with an existing record or another import, so nothing was changed. Refresh and try again."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        if not dry_run:
+            logger.info(
+                "Starter catalogue imported by %s: %s categories, %s products, %s photos",
+                getattr(request.user, "email", request.user.pk), result.categories_created,
+                result.products_created, result.photos_filled,
+            )
+        return Response({"result": result.as_dict(), "status": catalog_status()})

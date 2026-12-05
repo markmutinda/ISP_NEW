@@ -107,3 +107,54 @@ class ShopDiscoveryTests(TestCase):
         response = ProductListView.as_view()(request)
         self.assertEqual(response.data["count"], 1)
         self.assertEqual(response.data["results"][0]["id"], "router-sale")
+
+
+class StarterCatalogImportTests(TestCase):
+    """apps/shop/services/catalog.py: the superadmin 'Import starter catalogue' action."""
+
+    def setUp(self):
+        from apps.shop.services.catalog import load_catalog
+        self.data = load_catalog()
+
+    def test_first_import_creates_every_category_and_product(self):
+        from apps.shop.services.catalog import catalog_status, import_catalog
+        result = import_catalog()
+        self.assertEqual(result.categories_created, len(self.data["categories"]))
+        self.assertEqual(result.products_created, len(self.data["products"]))
+        status = catalog_status()
+        self.assertEqual(status["products_missing"], 0)
+        self.assertEqual(status["products_in_shop"], status["products_total"])
+
+    def test_second_import_changes_nothing_and_keeps_admin_edits(self):
+        from apps.shop.services.catalog import import_catalog
+        import_catalog()
+        slug = self.data["products"][0]["slug"]
+        Product.objects.filter(slug=slug).update(price=1, name="Edited by superadmin", image="/custom.jpg")
+        result = import_catalog()
+        self.assertFalse(result.changed)
+        product = Product.objects.get(slug=slug)
+        self.assertEqual(product.price, 1)
+        self.assertEqual(product.name, "Edited by superadmin")
+        self.assertEqual(product.image, "/custom.jpg")
+
+    def test_deleted_starter_product_is_reported_missing_and_restored_on_import(self):
+        from apps.shop.services.catalog import catalog_status, import_catalog
+        import_catalog()
+        Product.objects.filter(slug=self.data["products"][0]["slug"]).delete()
+        self.assertEqual(catalog_status()["products_missing"], 1)
+        self.assertEqual(import_catalog().products_created, 1)
+
+    def test_dry_run_saves_nothing(self):
+        from apps.shop.services.catalog import import_catalog
+        result = import_catalog(dry_run=True)
+        self.assertEqual(result.products_created, len(self.data["products"]))
+        self.assertEqual(Product.objects.count(), 0)
+        self.assertEqual(Category.objects.count(), 0)
+
+    def test_reuses_a_hand_made_category_with_the_same_name(self):
+        from apps.shop.services.catalog import import_catalog
+        spec = self.data["categories"][0]
+        Category.objects.create(name=spec["name"], slug="made-by-hand")
+        result = import_catalog()
+        self.assertEqual(result.categories_created, len(self.data["categories"]) - 1)
+        self.assertEqual(Category.objects.filter(name=spec["name"]).count(), 1)
