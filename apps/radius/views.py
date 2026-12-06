@@ -1018,7 +1018,6 @@ class CustomerRadiusCredentialsViewSet(viewsets.ModelViewSet):
         # FIX: Add expired_only filter for server-side filtering
         expired_only = self.request.query_params.get('expired_only')
         if expired_only and expired_only.lower() == 'true':
-            from django.utils import timezone
             qs = qs.filter(
                 expiration_date__isnull=False,
                 expiration_date__lte=timezone.now()
