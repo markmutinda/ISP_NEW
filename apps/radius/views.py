@@ -1024,6 +1024,36 @@ class CustomerRadiusCredentialsViewSet(viewsets.ModelViewSet):
                 expiration_date__lte=timezone.now()
             )
         
+        # Expiring-soon filter (matches the AI insight: enabled PPPoE, expiring within N days)
+        expiring_days = self.request.query_params.get('expiring_days')
+        if expiring_days:
+            from datetime import timedelta
+            from django.db.models import OuterRef, Subquery
+            from apps.customers.models import ServiceConnection
+
+            try:
+                days = max(1, min(int(expiring_days), 30))
+            except (TypeError, ValueError):
+                days = 7
+            now = timezone.now()
+            active_svc = ServiceConnection.objects.filter(
+                customer_id=OuterRef('customer_id'), status='ACTIVE', plan__isnull=False
+            ).order_by('-created_at')
+            qs = (
+                qs.filter(
+                    connection_type__in=['PPPOE', 'BOTH'],
+                    is_enabled=True,
+                    expiration_date__gt=now,
+                    expiration_date__lte=now + timedelta(days=days),
+                )
+                .select_related('customer__user')
+                .annotate(
+                    current_plan_name=Subquery(active_svc.values('plan__name')[:1]),
+                    current_plan_price=Subquery(active_svc.values('plan__base_price')[:1]),
+                )
+                .order_by('expiration_date')
+            )
+        
         return qs
     
     def get_serializer_class(self):
