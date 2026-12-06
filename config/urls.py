@@ -37,6 +37,7 @@ api_urlpatterns = [
     
     # Customers app (Phase 2 - Customer Management)
     path('customers/', include('apps.customers.urls')),
+    path('retention/', include('apps.retention.urls')),
     
     # Network app (Phase 3 - Network Management)
     path('network/', include('apps.network.urls')),

@@ -114,6 +114,7 @@ TENANT_APPS = (
     'apps.fup',
     'apps.loyalty',                    # Loyalty/Rewards Program
     'apps.ai_assistant',               # Tenant AI assistant (Gemini, read-only)
+    'apps.retention',                   # Retention Hub
     'rest_framework_simplejwt.token_blacklist', # 🚨 MUST BE HERE TOO so tenants have their own token tables
 )
 
