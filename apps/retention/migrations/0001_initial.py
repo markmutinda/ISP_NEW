@@ -16,14 +16,14 @@ class Migration(migrations.Migration):
             ('created_at', models.DateTimeField(auto_now_add=True)), ('updated_at', models.DateTimeField(auto_now=True)),
             ('customer', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='retention_chases', to='customers.customer')),
             ('owner', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, to=settings.AUTH_USER_MODEL)),
-        ], options={'indexes':[models.Index(fields=['status','due'],name='ret_chase_status_due'),models.Index(fields=['customer','status'],name='ret_chase_customer_status')],'constraints':[models.UniqueConstraint(condition=models.Q(status__in=['todo','contacted','promised']),fields=('customer',),name='uniq_open_retention_chase')]}),
+        ], options={'indexes':[models.Index(fields=['status','due'],name='retention_c_status_46a3a3_idx'),models.Index(fields=['customer','status'],name='retention_c_custome_0e90f1_idx')],'constraints':[models.UniqueConstraint(condition=models.Q(status__in=['todo','contacted','promised']),fields=('customer',),name='uniq_open_retention_chase')]}),
         migrations.CreateModel(name='RetentionActivity', fields=[
             ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
             ('kind', models.CharField(choices=[('gift','Gift'),('sms','Sms'),('email','Email'),('chase','Chase'),('note','Note'),('campaign','Campaign')], db_index=True, max_length=12)),
             ('text', models.CharField(max_length=500)), ('created_at', models.DateTimeField(auto_now_add=True, db_index=True)),
             ('actor', models.ForeignKey(blank=True,null=True,on_delete=django.db.models.deletion.SET_NULL,to=settings.AUTH_USER_MODEL)),
             ('customer', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE,related_name='retention_activity',to='customers.customer')),
-        ], options={'ordering':['-created_at'],'indexes':[models.Index(fields=['customer','-created_at'],name='ret_activity_customer_at')]}),
+        ], options={'ordering':['-created_at'],'indexes':[models.Index(fields=['customer','-created_at'],name='retention_r_custome_319372_idx')]}),
         migrations.CreateModel(name='RetentionCampaign', fields=[
             ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
             ('name', models.CharField(max_length=160)), ('segment_id', models.CharField(max_length=40)),
