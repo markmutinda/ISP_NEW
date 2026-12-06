@@ -6,6 +6,7 @@ from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Count, Sum
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -111,6 +112,10 @@ def dataset(request):
 def chase_collection(request):
     ids = request.data.get('memberIds', [])
     if not isinstance(ids,list) or not ids or len(ids)>500: return Response({'detail':'memberIds must contain 1–500 customer IDs.'},status=400)
+    due_raw = request.data.get('due') or ''
+    due = parse_date(due_raw) if isinstance(due_raw, str) and due_raw else None
+    if due_raw and due is None:
+        return Response({'detail':'due must be a valid date in YYYY-MM-DD format.'},status=400)
     customers = {str(c.pk):c for c in Customer.objects.filter(pk__in=ids)}
     created=[]; skipped=0
     with transaction.atomic():
@@ -119,7 +124,7 @@ def chase_collection(request):
             if not c: skipped+=1; continue
             if ChaseItem.objects.filter(customer=c,status__in=['todo','contacted','promised']).exists(): skipped+=1; continue
             row=ChaseItem.objects.create(customer=c, status='todo', goal=str(request.data.get('goal','Renewal'))[:80],
-                owner_id=request.data.get('ownerId') or None, due=request.data.get('due') or None,
+                owner_id=request.data.get('ownerId') or None, due=due,
                 note=str(request.data.get('note',''))[:5000], value=getattr(c.services.order_by('-created_at').first(),'monthly_price',0) or 0)
             RetentionActivity.objects.create(customer=c,kind='chase',text='Added to retention chase list',actor=request.user)
             created.append(_chase_json(row))
