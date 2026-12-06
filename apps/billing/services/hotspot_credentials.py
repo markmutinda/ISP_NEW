@@ -10,6 +10,7 @@ from typing import Dict, List
 
 from django.core.cache import cache
 from django.db import transaction
+from django.db.models import Sum
 
 BASE_CODE_RE = re.compile(r'^[A-Z0-9]{4}-[A-Z0-9]{4}$')
 SLOT_CODE_RE = re.compile(r'^(?P<base>[A-Z0-9]{4}-[A-Z0-9]{4})-(?P<slot>\d{1,2})$')
@@ -66,3 +67,36 @@ def schedule_tv_login_push(session, schema_name: str) -> None:
         push_hotspot_login.apply_async(args=[session.session_id, schema_name], countdown=2)
 
     transaction.on_commit(_queue)
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# DATA CAP CHECK — shared by reconnect + auto-login views
+# ═══════════════════════════════════════════════════════════════════════════
+
+DATA_EXHAUSTED_MSG = (
+    "You have used all the data in your plan. "
+    "Please buy a new plan to continue."
+)
+
+
+def is_data_exhausted(session) -> bool:
+    """
+    True when this hotspot session's plan has a data cap and the bytes used
+    since the subscription period began (activated_at) have reached it.
+    Mirrors the cap rule in radius_config/sites-available/default.
+    Uncapped plans: no DB query. Capped plans: one indexed aggregate.
+    """
+    plan = session.plan
+    cap_mb = getattr(plan, 'data_limit_mb', None)
+    if not cap_mb or cap_mb <= 0:
+        return False
+    if not session.activated_at or not session.access_code:
+        return False
+
+    from apps.radius.models import RadAcct
+    agg = RadAcct.objects.filter(
+        username=session.access_code,
+        acctstarttime__gte=session.activated_at,
+    ).aggregate(i=Sum('acctinputoctets'), o=Sum('acctoutputoctets'))
+    used = (agg['i'] or 0) + (agg['o'] or 0)
+    return used >= int(cap_mb) * 1048576

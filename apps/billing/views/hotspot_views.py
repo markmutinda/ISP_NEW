@@ -58,6 +58,7 @@ import re  # (skip if already imported)
 from apps.billing.services.hotspot_credentials import (
     SLOT_CODE_RE, device_limit, device_password,
     schedule_tv_login_push,
+    is_data_exhausted, DATA_EXHAUSTED_MSG,
 )
 from apps.core.tenant_cache import resolve_tenant_cached
 from apps.billing.services.hotspot_schedule import (
@@ -110,6 +111,13 @@ def _kick_router_slot_after_commit(access_code, router):
     from apps.billing.services.hotspot_radius_service import HotspotRadiusService
     transaction.on_commit(
         lambda c=access_code, r=router: HotspotRadiusService().kick_active_session(c, r)
+    )
+
+
+def _data_exhausted_response():
+    return Response(
+        {'error': DATA_EXHAUSTED_MSG, 'data_exhausted': True},
+        status=status.HTTP_403_FORBIDDEN,
     )
 
 
@@ -1663,6 +1671,9 @@ class HotspotPhoneReconnectView(APIView):
                         plan = direct_session.plan
                         plan_device_limit = getattr(plan, 'simultaneous_devices', 1) or 1
 
+                        if is_data_exhausted(direct_session):
+                            return _data_exhausted_response()
+
                         if plan_device_limit <= 1:
                             base_session = direct_session
                             if mac_address and mac_address != '00:00:00:00:00:00':
@@ -1855,6 +1866,8 @@ class HotspotPhoneReconnectView(APIView):
                 existing_mac_session = active_sessions.filter(mac_address=mac_address).first()
 
                 if plan_device_limit <= 1 and not existing_mac_session:
+                    if is_data_exhausted(base_session):
+                        return _data_exhausted_response()
                     base_session_updated = base_session
                     if mac_address and mac_address != '00:00:00:00:00:00':
                         base_session_updated.mac_address = mac_address
@@ -1911,6 +1924,8 @@ class HotspotPhoneReconnectView(APIView):
                 ).first()
 
                 if existing_session_for_mac:
+                    if is_data_exhausted(existing_session_for_mac):
+                        return _data_exhausted_response()
                     access_code = existing_session_for_mac.access_code
                     try:
                         from apps.billing.services.hotspot_radius_service import HotspotRadiusService
@@ -1960,6 +1975,8 @@ class HotspotPhoneReconnectView(APIView):
 
                     if stale_sessions.exists():
                         oldest_stale = stale_sessions.first()
+                        if is_data_exhausted(oldest_stale):
+                            return _data_exhausted_response()
 
                         logger.info(
                             f"MAC rotation takeover: phone={phone_canonical} "
@@ -2238,6 +2255,12 @@ class HotspotCredentialReconnectView(APIView):
             session = self._active_session(username, now)
             if session is None and not SLOT_CODE_RE.match(username):
                 return Response({'error': self._INVALID}, status=status.HTTP_401_UNAUTHORIZED)
+
+            if session is not None and is_data_exhausted(session):
+                return Response(
+                    {'error': DATA_EXHAUSTED_MSG, 'data_exhausted': True},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
 
             try:
                 with transaction.atomic():

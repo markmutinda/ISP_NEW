@@ -34,6 +34,7 @@ from apps.core.models import Tenant
 from apps.network.models.router_models import Router
 from apps.billing.models.hotspot_models import HotspotSession
 from apps.core.hotspot_lock import hotspot_subscription_guard
+from apps.billing.services.hotspot_credentials import is_data_exhausted
 
 logger = logging.getLogger(__name__)
 
@@ -239,10 +240,13 @@ class HotspotAutoLoginView(APIView):
             ).filter(
                 Q(status='paid') |
                 Q(status='active', expires_at__gt=timezone.now())
-            ).order_by('-created_at').first()
+            ).select_related('plan').order_by('-created_at').first()
 
             if not active_session:
                 return Response({"has_session": False})
+
+            if is_data_exhausted(active_session):
+                return Response({"has_session": False, "data_exhausted": True})
 
             # Ensure credentials exist before returning session
             if not _ensure_session_radius_credentials(active_session):
@@ -295,6 +299,12 @@ class HotspotReturnTripView(APIView):
 
             if session.status not in ("active", "paid"):
                 return Response({"status": session.status, "message": "Session is not ready for authentication."})
+
+            if is_data_exhausted(session):
+                return Response({
+                    "status": "data_exhausted",
+                    "message": "Your data is used up. Please buy a new plan.",
+                })
 
             # Ensure credentials exist before returning login details
             if not _ensure_session_radius_credentials(session):
