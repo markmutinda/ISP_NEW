@@ -4,7 +4,7 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import Count, Sum
+from django.db.models import Count, F, Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from rest_framework import status
@@ -21,7 +21,7 @@ from apps.messaging.services.gateway_dispatcher import GatewayDispatcher
 from .models import ChaseItem, RetentionActivity, RetentionCampaign, RetentionPlaybook
 
 
-def _member(c, now, cred, payments):
+def _member(c, now, cred, payments, renewals_count):
     service = next(iter(c.services.all()), None)
     expiry = cred.expiration_date if cred else None
     expiry_days = (expiry.date() - now.date()).days if expiry else 3650
@@ -37,7 +37,7 @@ def _member(c, now, cred, payments):
     if expiry_days < 0: segments.append('expired')
     elif expiry_days <= 7: segments.append('expiring')
     if risk >= 45: segments.append('at_risk')
-    if loyalty >= 70: segments.append('top')
+    if renewals_count > 0: segments.append('top')
     if monthly >= 3000: segments.append('high_value')
     if tenure < 1: segments.append('new')
     factors = [{'label': f'{tenure} months with us', 'delta': min(tenure*3, 30)},
@@ -51,6 +51,7 @@ def _member(c, now, cred, payments):
         'lifetimeValue': float(monthly * tenure), 'kind': service.auth_connection_type.title() if service else 'Internet',
         'expiryDays': expiry_days, 'lastPaymentDaysAgo': max(0, (now.date()-last.payment_date.date()).days) if last else None,
         'lastPaymentAmount': float(last.amount) if last else 0, 'tenureMonths': tenure,
+        'renewalsCount': renewals_count,
         'stat': 0, 'statTrendPct': 0, 'churnRisk': risk, 'loyalty': loyalty,
         'tags': [c.status.title()], 'segments': segments,
         'payments': [{'daysAgo': max(0, (now.date()-p.payment_date.date()).days), 'amount': float(p.amount), 'method': p.payment_method.name if p.payment_method else 'Payment', 'status': 'paid'} for p in paid[:6]],
@@ -83,7 +84,15 @@ def dataset(request):
     for p in Payment.objects.filter(customer_id__in=customer_ids, payment_date__gte=now-timedelta(days=365)).select_related('payment_method').only('id','customer_id','status','payment_date','amount','payment_method__name').order_by('-payment_date'):
         bucket = payment_map.setdefault(p.customer_id, [])
         if len(bucket) < 12: bucket.append(p)
-    members = [_member(c, now, credentials.get(c.pk), payment_map.get(c.pk, [])) for c in customers]
+    renewals_map = {
+        row['customer_id']: row['count']
+        for row in Payment.objects.filter(
+            customer_id__in=customer_ids,
+            status='COMPLETED',
+            payment_date__date__gt=F('customer__activation_date'),
+        ).values('customer_id').annotate(count=Count('id'))
+    }
+    members = [_member(c, now, credentials.get(c.pk), payment_map.get(c.pk, []), renewals_map.get(c.pk, 0)) for c in customers]
     ids = [m['id'] for m in members]
     chase = [_chase_json(x) for x in ChaseItem.objects.filter(customer_id__in=ids).select_related('owner').order_by('-created_at')[:1000]]
     activity = [{'id': str(a.pk), 'memberId': str(a.customer_id), 'kind': a.kind, 'text': a.text,
