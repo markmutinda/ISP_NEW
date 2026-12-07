@@ -4,9 +4,10 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import Count, F, Sum
+from django.db.models import Count, F, Window
 from django.utils import timezone
 from django.utils.dateparse import parse_date
+from django.db.models.functions import Lag
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -15,6 +16,7 @@ from apps.core.permissions import IsAdminOrStaff
 
 from apps.customers.models import Customer, ServiceConnection
 from apps.billing.models.payment_models import Payment
+from apps.billing.models.subscription_models import Subscription
 from apps.radius.models import CustomerRadiusCredentials
 from apps.messaging.models import SMSMessage
 from apps.messaging.services.gateway_dispatcher import GatewayDispatcher
@@ -85,14 +87,31 @@ def dataset(request):
         bucket = payment_map.setdefault(p.customer_id, [])
         if len(bucket) < 12: bucket.append(p)
     renewals_map = {
-        row['customer_id']: row['count']
+        str(row['customer_id']): row['count']
         for row in Payment.objects.filter(
             customer_id__in=customer_ids,
             status='COMPLETED',
             payment_date__date__gt=F('customer__activation_date'),
         ).values('customer_id').annotate(count=Count('id'))
     }
+    winback_events = Subscription.objects.filter(
+        customer_id__in=customer_ids,
+        payment__status='COMPLETED',
+    ).annotate(
+        previous_expiry=Window(
+            expression=Lag('expires_at'),
+            partition_by=[F('customer_id')],
+            order_by=[F('started_at').asc(), F('id').asc()],
+        ),
+    ).filter(previous_expiry__lt=F('started_at'))
+    winbacks_map = {
+        row['customer_id']: row['count']
+        for row in winback_events.values('customer_id').annotate(count=Count('id'))
+    }
     members = [_member(c, now, credentials.get(c.pk), payment_map.get(c.pk, []), renewals_map.get(c.pk, 0)) for c in customers]
+    for member in members:
+        if winbacks_map.get(member['id'], 0) > 0:
+            member['segments'].append('winbacks')
     ids = [m['id'] for m in members]
     chase = [_chase_json(x) for x in ChaseItem.objects.filter(customer_id__in=ids).select_related('owner').order_by('-created_at')[:1000]]
     activity = [{'id': str(a.pk), 'memberId': str(a.customer_id), 'kind': a.kind, 'text': a.text,
@@ -103,15 +122,24 @@ def dataset(request):
     saved = {x.key:x for x in RetentionPlaybook.objects.all()}
     playbooks = [{'id':key,'name':label,'description':label,'icon':'calendar','enabled':saved[key].enabled if key in saved else True,
                   'lastRun':saved[key].last_run_at.isoformat() if key in saved and saved[key].last_run_at else '', 'stat':''} for key,label in defaults]
-    today = now.date()
     active = [m for m in members if m['expiryDays'] >= 0]
+    recent_winbacks = list(winback_events.filter(
+        started_at__gte=now-timedelta(days=90),
+    ).values('customer_id', 'started_at', 'amount_paid'))
     stats = {}
     for days in (30,90):
-        cutoff = today - timedelta(days=days)
-        paid = Payment.objects.filter(customer_id__in=customer_ids, status='COMPLETED', payment_date__date__gte=cutoff).aggregate(total=Sum('amount'), count=Count('id'))
+        cutoff = now-timedelta(days=days)
+        period_winbacks = [row for row in recent_winbacks if row['started_at'] >= cutoff]
+        recovered = sum((row['amount_paid'] or Decimal('0') for row in period_winbacks), Decimal('0'))
+        distinct_winbacks = {row['customer_id'] for row in period_winbacks}
+        bucket_seconds = (days * 86400) / 7
+        spark_winbacks = [0] * 7
+        for row in period_winbacks:
+            bucket = min(6, int((row['started_at'] - cutoff).total_seconds() / bucket_seconds))
+            spark_winbacks[bucket] += 1
         stats[days] = {'retentionRate': round(len(active)*100/len(members),1) if members else 0,'retentionDelta':0,
-                       'winbacks':sum(1 for m in members if -7 <= m['expiryDays'] < 0), 'recovered':float(paid['total'] or 0),
-                       'sparkRetention':[0]*7,'sparkAtRisk':[0]*7,'sparkExpired':[0]*7,'sparkWinbacks':[0]*7,'sparkChase':[0]*7}
+                       'winbacks':len(distinct_winbacks), 'recovered':float(recovered),
+                       'sparkRetention':[0]*7,'sparkAtRisk':[0]*7,'sparkExpired':[0]*7,'sparkWinbacks':spark_winbacks,'sparkChase':[0]*7}
     return Response({'members':members,'chase':chase,'campaigns':campaigns,'playbooks':playbooks,'activity':activity,'periodStats':stats,
                      'staff':[{'id':str(u.pk),'name':u.get_full_name() or u.phone_number} for u in get_user_model().objects.filter(is_active=True,role__in=['admin','staff','technician','accountant','support']).only('id','first_name','last_name','phone_number')[:100]]})
 
