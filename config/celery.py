@@ -290,6 +290,13 @@ app.conf.beat_schedule = {
         'schedule': crontab(minute='*/2'),
         'options': {'queue': 'billing'}
     },
+    # Safety net: no payment may buy more than one billing period (see
+    # apps/subscriptions/period_audit.py). Read-only; alerts via logs and ADMINS email.
+    'audit-subscription-periods-daily': {
+        'task': 'apps.subscriptions.tasks.audit_subscription_periods_daily',
+        'schedule': crontab(hour=6, minute=30),
+        'options': {'queue': 'billing'}
+    },
     'reconcile-hotspot-accumulators': {
         'task': 'apps.subscriptions.tasks.reconcile_hotspot_accumulators',
         'schedule': crontab(hour='8,14,20', minute=0),  # Same cadence as metered billing estimates
