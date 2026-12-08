@@ -1,6 +1,7 @@
 import logging
 
 from celery import shared_task
+from django.core.cache import cache
 from django.conf import settings
 from django.utils import timezone
 from django_tenants.utils import get_tenant_model, schema_context
@@ -22,6 +23,8 @@ def sync_cpe_device_task(self, device_id: int, schema_name: str):
     except Exception as exc:
         logger.error("[TR069 SYNC] device=%s schema=%s failed: %s", device_id, schema_name, exc)
         raise self.retry(exc=exc, countdown=15)
+    finally:
+        cache.delete(f'tr069:sync:{schema_name}:{device_id}')
 
 
 @shared_task(queue='default')

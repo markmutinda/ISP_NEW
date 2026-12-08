@@ -69,6 +69,32 @@ def _val(node):
     return node.get('_value') if isinstance(node, dict) else None
 
 
+def _numeric_value(value):
+    """Return a finite numeric value, ignoring empty and vendor placeholder values."""
+    try:
+        number = float(value)
+        if number != number or number in (float('inf'), float('-inf')):
+            return None
+        return number
+    except (TypeError, ValueError):
+        return None
+
+
+def _optical_power(remote, names):
+    """Find optical power across common TR-098/TR-181 vendor-specific paths."""
+    preferred = ('Device.Optical.', 'X_Gpon', 'X_GPON', 'X_PON', 'PON')
+    for key, node in remote.items():
+        upper = key.upper()
+        if not any(name.upper() in upper for name in names):
+            continue
+        if not any(marker.upper() in upper for marker in preferred):
+            continue
+        value = _numeric_value(_val(node))
+        if value is not None:
+            return value / 100 if abs(value) > 100 else value
+    return None
+
+
 def _flatten_tree(tree: dict) -> dict:
     """
     Convert GenieACS NBI's nested tree into {'A.B.C': {'_value': ...}} leaf entries,
@@ -358,8 +384,16 @@ def sync_device_from_genieacs(device: CPEDevice) -> CPEDevice:
     device.software_version = _val(remote.get(f"{paths['device_info']}SoftwareVersion")) or device.software_version
     device.hardware_version = _val(remote.get(f"{paths['device_info']}HardwareVersion")) or device.hardware_version
 
-    uptime = _val(remote.get(paths['uptime']))
-    device.uptime_seconds = int(uptime) if uptime is not None else device.uptime_seconds
+    uptime_raw = _val(remote.get(paths['uptime']))
+    if uptime_raw is None:
+        uptime_raw = next(
+            (_val(node) for key, node in remote.items()
+             if key.lower().endswith('.deviceinfo.uptime') and _val(node) is not None),
+            None,
+        )
+    uptime = _numeric_value(uptime_raw)
+    if uptime is not None and uptime >= 0:
+        device.uptime_seconds = int(uptime)
 
     wan_ip = _find_wan_ip(remote)
     device.wan_ip = wan_ip or device.wan_ip
@@ -367,18 +401,12 @@ def sync_device_from_genieacs(device: CPEDevice) -> CPEDevice:
     interval = _val(remote.get(paths['inform_interval']))
     device.inform_interval = int(interval) if interval is not None else device.inform_interval
 
-    rx = _val(remote.get(paths['rx_power']))
-    tx = _val(remote.get(paths['tx_power']))
+    rx = _optical_power(remote, ('RXPower', 'ReceivePower', 'RxPower'))
+    tx = _optical_power(remote, ('TXPower', 'TransmitPower', 'TxPower'))
     if rx is not None:
-        try:
-            device.rx_power_dbm = float(rx) / 100 if abs(float(rx)) > 100 else float(rx)  # some vendors send centi-dBm
-        except (TypeError, ValueError):
-            pass
+        device.rx_power_dbm = rx
     if tx is not None:
-        try:
-            device.tx_power_dbm = float(tx) / 100 if abs(float(tx)) > 100 else float(tx)
-        except (TypeError, ValueError):
-            pass
+        device.tx_power_dbm = tx
 
     device.wifi_networks = _extract_wifi_networks(remote, data_model)
     device.hosts = _extract_hosts(remote, data_model)

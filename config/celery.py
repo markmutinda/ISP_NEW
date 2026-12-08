@@ -177,12 +177,12 @@ app.conf.beat_schedule = {
     },
 
     # ────────────────────────────────────────────────────────────────
-    # TR-069 offline reconciler - Every 2 minutes
+    # TR-069 offline reconciler - Every 5 minutes
     # Flips devices that have gone quiet into 'not_answering'.
     # ────────────────────────────────────────────────────────────────
-    'tr069-reconcile-devices-every-2-min': {
+    'tr069-reconcile-devices-every-5-min': {
         'task': 'apps.tr069.tasks.reconcile_all_tenants',
-        'schedule': crontab(minute='*/2'),
+        'schedule': crontab(minute='*/5'),
         'options': {'queue': 'default'}
     },
 

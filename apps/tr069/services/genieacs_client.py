@@ -77,12 +77,17 @@ class GenieACSClient:
 
     def refresh_object(self, device_id: str, object_names: list[str]):
         delivered_any = False
+        accepted_any = False
         last_body = {}
+        last_error = None
         for obj in object_names:
             try:
                 delivered, body = self.push_task(device_id, {'name': 'refreshObject', 'objectName': obj})
+                accepted_any = True
                 delivered_any = delivered_any or delivered
                 last_body = body
-            except GenieACSError:
-                continue
+            except GenieACSError as exc:
+                last_error = exc
+        if last_error and not accepted_any:
+            raise last_error
         return delivered_any, last_body

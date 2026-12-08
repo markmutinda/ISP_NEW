@@ -11,6 +11,7 @@ import logging
 import re
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db.models import Q
 from django.http import JsonResponse
 from django.utils import timezone
@@ -118,6 +119,10 @@ def tr069_inform_webhook(request):
 
         # Full parameter pull runs shortly after, once GenieACS has stored the
         # session's reported values — queued so this webhook stays fast.
-        sync_cpe_device_task.apply_async(args=[device.pk, entry.tenant_schema], countdown=8)
+        # Collapse rapid repeat Informs into one full NBI read per device.
+        # Inform metadata/status above is still updated on every request.
+        sync_key = f'tr069:sync:{entry.tenant_schema}:{device.pk}'
+        if cache.add(sync_key, 'queued', timeout=60):
+            sync_cpe_device_task.apply_async(args=[device.pk, entry.tenant_schema], countdown=8)
 
     return JsonResponse({'status': 'ok'})
