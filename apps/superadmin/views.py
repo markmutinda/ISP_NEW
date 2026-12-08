@@ -4739,13 +4739,10 @@ class SubscriptionPaymentListView(APIView):
                     payment.apply_intended_plan()
                     subscription = payment.subscription
 
-                    if subscription.is_trial or subscription.status in ("trialing", "expired", "pending", "past_due"):
-                        subscription.convert_from_trial(
-                            billing_period=subscription.billing_period or billing_period,
-                            paid_at=payment.completed_at,
-                        )
-                    else:
-                        subscription.extend_subscription()
+                    subscription.apply_paid_period(
+                        billing_period=subscription.billing_period or billing_period,
+                        paid_at=payment.completed_at,
+                    )
 
                     payment.period_start = subscription.current_period_start
                     payment.period_end = subscription.current_period_end

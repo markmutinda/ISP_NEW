@@ -326,14 +326,11 @@ def complete_subscription_stk_payment(payment, mpesa_receipt=""):
             invoice_fully_paid = subscription_invoice_is_fully_paid(invoice)
             if invoice_fully_paid:
                 locked.apply_intended_plan()
-                if subscription.is_trial or subscription.status in ('trialing', 'expired', 'pending'):
-                    subscription.convert_from_trial(
-                        billing_period=subscription.billing_period,
-                        defer_to_trial_end=locked.defer_billing_to_trial_end,
-                        paid_at=locked.completed_at,
-                    )
-                else:
-                    subscription.extend_subscription()
+                subscription.apply_paid_period(
+                    billing_period=subscription.billing_period,
+                    defer_to_trial_end=locked.defer_billing_to_trial_end,
+                    paid_at=locked.completed_at,
+                )
                 locked.activation_applied_at = timezone.now()
                 locked.save(update_fields=['activation_applied_at'])
                 _t = get_tenant_for_subscription(subscription)

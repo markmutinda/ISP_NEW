@@ -383,6 +383,30 @@ class CompanySubscription(models.Model):
         self.current_period_end = self.next_period_end(start, periods)
         return self.current_period_end
     
+    def apply_paid_period(self, *, billing_period=None, paid_at=None, defer_to_trial_end=False):
+        """
+        Grant the period a fully paid invoice buys. Every payment route calls
+        this so they all agree:
+
+        - Trial, or a pending/expired record with no time left: convert to paid.
+        - Paid before the current period ran out: add one period on top of
+          the days left, whatever the status says (an early payer flagged
+          past_due or expired must not lose the days they already have).
+        - Past due with no time left: a fresh period from today
+          (extend_subscription does this).
+        """
+        on_trial = self.is_trial or self.status == 'trialing'
+        has_time_left = bool(self.current_period_end and self.current_period_end > timezone.now())
+        if on_trial or (self.status in ('pending', 'expired') and not has_time_left):
+            self.convert_from_trial(
+                billing_period=billing_period or self.billing_period,
+                defer_to_trial_end=defer_to_trial_end,
+                paid_at=paid_at,
+            )
+            return 'converted'
+        self.extend_subscription()
+        return 'extended'
+
     def extend_subscription(self, periods: int = 1):
         """
         Extend subscription, unlock the account, and generate the next Billing Cycle.
