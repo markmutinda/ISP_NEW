@@ -1,13 +1,13 @@
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import Count, F, Window
+from django.db.models import Count, F, Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_date
-from django.db.models.functions import Lag
+from django.db.models.functions import Coalesce, TruncDate, TruncMonth
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -23,9 +23,10 @@ from apps.messaging.services.gateway_dispatcher import GatewayDispatcher
 from .models import ChaseItem, RetentionActivity, RetentionCampaign, RetentionPlaybook
 
 
-def _member(c, now, cred, payments, renewals_count):
-    service = next(iter(c.services.all()), None)
-    expiry = cred.expiration_date if cred else None
+def _member(c, now, cred, payments, renewals_count, lifetime, paid_subscription=None):
+    services = c.services.all()  # prefetched by dataset()
+    service = next((s for s in services if s.status == 'ACTIVE'), None) or next(iter(services), None)
+    expiry = paid_subscription['expires_at'] if paid_subscription else (cred.expiration_date if cred else None)
     expiry_days = (expiry.date() - now.date()).days if expiry else 3650
     paid = [p for p in payments if p.status == 'COMPLETED']
     last = paid[0] if paid else None
@@ -38,9 +39,7 @@ def _member(c, now, cred, payments, renewals_count):
     segments = []
     if expiry_days < 0: segments.append('expired')
     elif expiry_days <= 7: segments.append('expiring')
-    if risk >= 45: segments.append('at_risk')
-    if renewals_count > 0: segments.append('top')
-    if monthly >= 3000: segments.append('high_value')
+    if paid_subscription and 0 <= expiry_days <= 7: segments.append('at_risk')
     if tenure < 1: segments.append('new')
     factors = [{'label': f'{tenure} months with us', 'delta': min(tenure*3, 30)},
                {'label': 'Expiry overdue' if expiry_days < 0 else f'Expires in {expiry_days} days', 'delta': -30 if expiry_days < 0 else -10 if expiry_days <= 3 else 5}]
@@ -50,7 +49,7 @@ def _member(c, now, cred, payments, renewals_count):
         'email': c.user.email or '', 'town': c.location or '',
         'planName': plan.name if plan else 'No plan', 'planCycle': 'mo',
         'planPrice': float(monthly), 'monthlyValue': float(monthly),
-        'lifetimeValue': float(monthly * tenure), 'kind': service.auth_connection_type.title() if service else 'Internet',
+        'lifetimeValue': float(lifetime), 'kind': service.auth_connection_type.title() if service else 'Internet',
         'expiryDays': expiry_days, 'lastPaymentDaysAgo': max(0, (now.date()-last.payment_date.date()).days) if last else None,
         'lastPaymentAmount': float(last.amount) if last else 0, 'tenureMonths': tenure,
         'renewalsCount': renewals_count,
@@ -59,6 +58,136 @@ def _member(c, now, cred, payments, renewals_count):
         'payments': [{'daysAgo': max(0, (now.date()-p.payment_date.date()).days), 'amount': float(p.amount), 'method': p.payment_method.name if p.payment_method else 'Payment', 'status': 'paid'} for p in paid[:6]],
         'factors': factors,
     }
+
+
+def _retention_period_stats(now):
+    """Build 30/90-day KPIs from immutable paid-subscription history."""
+    today = timezone.localdate(now)
+    history_start = today - timedelta(days=180)
+    history_start_at = timezone.make_aware(datetime.combine(history_start, time.min), timezone.get_current_timezone())
+    paid_subscriptions = Subscription.objects.filter(payment__status='COMPLETED')
+    fields = ('customer_id', 'id', 'started_at', 'expires_at',
+              'service_connection__monthly_price', 'plan__base_price')
+
+    # One prior record per customer seeds the state; subsequent renewals are
+    # read only for the bounded 180-day reporting window.
+    prior = paid_subscriptions.filter(started_at__lt=history_start_at).order_by(
+        'customer_id', '-started_at', '-id',
+    ).distinct('customer_id').values(*fields)
+    recent = paid_subscriptions.filter(
+        started_at__gte=history_start_at, started_at__lte=now,
+    ).order_by('customer_id', 'started_at', 'id').values(*fields)
+
+    state = {row['customer_id']: row for row in prior}
+    events = {}
+    for row in recent:
+        events.setdefault(row['customer_id'], []).append(row)
+    event_offsets = {customer_id: 0 for customer_id in events}
+
+    snapshot_dates = {today, today - timedelta(days=7)}
+    period_dates = {}
+    for days in (30, 90):
+        start = today - timedelta(days=days)
+        previous_start = today - timedelta(days=days * 2)
+        previous_end = start
+        spark_dates = [start + timedelta(days=round(i * days / 6)) for i in range(7)]
+        period_dates[days] = (start, previous_start, previous_end, spark_dates)
+        snapshot_dates.update(spark_dates)
+        snapshot_dates.update((start, previous_start, previous_end))
+
+    baselines = {}
+    retention_points = {days: {} for days in (30, 90)}
+    expired_points = {days: {} for days in (30, 90)}
+    risk_points = {days: {} for days in (30, 90)}
+    risk_values = {}
+    expired_values = {}
+    retained_counts = {}
+    previous_retained_counts = {}
+    expired_counts = {}
+    previous_expired_counts = {}
+    current_state = {}
+    for as_of in sorted(snapshot_dates):
+        for customer_id, customer_events in events.items():
+            offset = event_offsets[customer_id]
+            while offset < len(customer_events) and timezone.localdate(customer_events[offset]['started_at']) <= as_of:
+                state[customer_id] = customer_events[offset]
+                offset += 1
+            event_offsets[customer_id] = offset
+
+        active_ids = set()
+        risk_value = Decimal('0')
+        risk_count = 0
+        expired_at_point = {}
+        expired_value_at_point = {}
+        for customer_id, row in state.items():
+            expiry = timezone.localdate(row['expires_at']) if row['expires_at'] else None
+            monthly_value = row['service_connection__monthly_price'] or row['plan__base_price'] or Decimal('0')
+            if expiry is None or expiry >= as_of:
+                active_ids.add(customer_id)
+                if expiry is not None and 0 <= (expiry - as_of).days <= 7:
+                    risk_count += 1
+                    risk_value += monthly_value
+            for days in (30, 90):
+                start, previous_start, previous_end, spark_dates = period_dates[days]
+                if start <= as_of and expiry is not None and start <= expiry < as_of:
+                    expired_at_point[days] = expired_at_point.get(days, 0) + 1
+                    expired_value_at_point[days] = expired_value_at_point.get(days, Decimal('0')) + monthly_value
+                if previous_start <= as_of and expiry is not None and previous_start <= expiry < as_of:
+                    # Count the previous comparison window only at its end.
+                    if as_of == previous_end:
+                        previous_expired_counts[days] = previous_expired_counts.get(days, 0) + 1
+        for days in (30, 90):
+            start, previous_start, previous_end, spark_dates = period_dates[days]
+            if as_of in spark_dates:
+                risk_points[days][as_of] = risk_count
+                expired_points[days][as_of] = expired_at_point.get(days, 0)
+            if as_of == start:
+                baselines[(days, 'current')] = active_ids.copy()
+            if as_of == previous_start:
+                baselines[(days, 'previous')] = active_ids.copy()
+            if as_of in spark_dates and (days, 'current') in baselines:
+                retention_points[days][as_of] = len(baselines[(days, 'current')] & active_ids)
+            if as_of == today:
+                retained_counts[days] = len(baselines.get((days, 'current'), set()) & active_ids)
+                expired_counts[days] = expired_at_point.get(days, 0)
+                expired_values[days] = expired_value_at_point.get(days, Decimal('0'))
+                risk_values[days] = risk_value
+                current_state = state.copy()
+            if as_of == previous_end:
+                previous_retained_counts[days] = len(baselines.get((days, 'previous'), set()) & active_ids)
+            if as_of == today - timedelta(days=7):
+                risk_points[days][as_of] = risk_count
+
+    stats = {}
+    for days in (30, 90):
+        start, previous_start, previous_end, spark_dates = period_dates[days]
+        baseline_ids = baselines.get((days, 'current'), set())
+        previous_baseline = baselines.get((days, 'previous'), set())
+        retention_rate = (retained_counts.get(days, 0) * 100 / len(baseline_ids)) if baseline_ids else 0
+        previous_retention = (previous_retained_counts.get(days, 0) * 100 / len(previous_baseline)) if previous_baseline else 0
+        retention_spark = [
+            round(retention_points[days].get(point, 0) * 100 / len(baseline_ids), 1) if baseline_ids else 0
+            for point in spark_dates
+        ]
+        risk_spark = [risk_points[days].get(point, 0) for point in spark_dates]
+        expired_spark = [expired_points[days].get(point, 0) for point in spark_dates]
+        current_risk = risk_points[days].get(today, 0)
+        risk_week_ago = risk_points[days].get(today - timedelta(days=7), 0)
+
+        stats[days] = {
+            'retentionRate': round(retention_rate, 1),
+            'retentionDelta': round(retention_rate - previous_retention, 1),
+            'atRisk': current_risk,
+            'atRiskDelta': current_risk - risk_week_ago,
+            'atRiskValue': float(risk_values.get(days, Decimal('0'))),
+            'expired': expired_counts.get(days, 0),
+            'expiredDelta': expired_counts.get(days, 0) - previous_expired_counts.get(days, 0),
+            'expiredValue': float(expired_values.get(days, Decimal('0'))),
+            'sparkRetention': retention_spark,
+            'sparkAtRisk': risk_spark,
+            'sparkExpired': expired_spark,
+        }
+    return stats, current_state
 
 
 def _chase_json(row):
@@ -86,31 +215,56 @@ def dataset(request):
     for p in Payment.objects.filter(customer_id__in=customer_ids, payment_date__gte=now-timedelta(days=365)).select_related('payment_method').only('id','customer_id','status','payment_date','amount','payment_method__name').order_by('-payment_date'):
         bucket = payment_map.setdefault(p.customer_id, [])
         if len(bucket) < 12: bucket.append(p)
-    renewals_map = {
-        str(row['customer_id']): row['count']
-        for row in Payment.objects.filter(
-            customer_id__in=customer_ids,
-            status='COMPLETED',
-            payment_date__date__gt=F('customer__activation_date'),
-        ).values('customer_id').annotate(count=Count('id'))
-    }
-    winback_events = Subscription.objects.filter(
-        customer_id__in=customer_ids,
+    renewals = Subscription.objects.filter(
         payment__status='COMPLETED',
     ).annotate(
-        previous_expiry=Window(
-            expression=Lag('expires_at'),
-            partition_by=[F('customer_id')],
-            order_by=[F('started_at').asc(), F('id').asc()],
-        ),
-    ).filter(previous_expiry__lt=F('started_at'))
-    winbacks_map = {
-        row['customer_id']: row['count']
-        for row in winback_events.values('customer_id').annotate(count=Count('id'))
+        joined_on=TruncDate(Coalesce('customer__activation_date', 'customer__created_at')),
+    ).filter(
+        payment__payment_date__date__gt=F('joined_on'),
+    ).order_by()
+    renewals_map = dict(
+        renewals.filter(customer_id__in=customer_ids)
+        .values('customer_id')
+        .annotate(n=Count('payment_id', distinct=True))
+        .values_list('customer_id', 'n')
+    )
+    period_stats, current_paid_subscriptions = _retention_period_stats(now)
+    lifetime_map = dict(
+        Payment.objects.filter(customer_id__in=customer_ids, status='COMPLETED')
+        .order_by()
+        .values('customer_id')
+        .annotate(total=Sum('amount'))
+        .values_list('customer_id', 'total')
+    )
+
+    month_start = timezone.localtime(now).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    renewed_ids = {
+        str(pk) for pk in renewals.filter(payment__payment_date__gte=month_start)
+        .values_list('customer_id', flat=True).distinct()
     }
-    members = [_member(c, now, credentials.get(c.pk), payment_map.get(c.pk, []), renewals_map.get(c.pk, 0)) for c in customers]
+    members = [
+        _member(c, now, credentials.get(c.pk), payment_map.get(c.pk, []),
+                renewals_map.get(c.pk, 0), lifetime_map.get(c.pk) or 0,
+                current_paid_subscriptions.get(c.pk))
+        for c in customers
+    ]
+
+    top = sorted(
+        (m for m in members if m['renewalsCount'] > 0),
+        key=lambda m: (m['renewalsCount'], m['lifetimeValue']), reverse=True,
+    )[:20]
+    for member in top:
+        member['segments'].append('top')
+
+    high_value = sorted(
+        (m for m in members if m['monthlyValue'] > 0),
+        key=lambda m: (m['monthlyValue'], m['lifetimeValue']), reverse=True,
+    )[:20]
+    for member in high_value:
+        member['segments'].append('high_value')
+
     for member in members:
-        if winbacks_map.get(member['id'], 0) > 0:
+        if member['id'] in renewed_ids:
             member['segments'].append('winbacks')
     ids = [m['id'] for m in members]
     chase = [_chase_json(x) for x in ChaseItem.objects.filter(customer_id__in=ids).select_related('owner').order_by('-created_at')[:1000]]
@@ -122,25 +276,36 @@ def dataset(request):
     saved = {x.key:x for x in RetentionPlaybook.objects.all()}
     playbooks = [{'id':key,'name':label,'description':label,'icon':'calendar','enabled':saved[key].enabled if key in saved else True,
                   'lastRun':saved[key].last_run_at.isoformat() if key in saved and saved[key].last_run_at else '', 'stat':''} for key,label in defaults]
-    active = [m for m in members if m['expiryDays'] >= 0]
-    recent_winbacks = list(winback_events.filter(
-        started_at__gte=now-timedelta(days=90),
-    ).values('customer_id', 'started_at', 'amount_paid'))
-    stats = {}
-    for days in (30,90):
-        cutoff = now-timedelta(days=days)
-        period_winbacks = [row for row in recent_winbacks if row['started_at'] >= cutoff]
-        recovered = sum((row['amount_paid'] or Decimal('0') for row in period_winbacks), Decimal('0'))
-        distinct_winbacks = {row['customer_id'] for row in period_winbacks}
-        bucket_seconds = (days * 86400) / 7
-        spark_winbacks = [0] * 7
-        for row in period_winbacks:
-            bucket = min(6, int((row['started_at'] - cutoff).total_seconds() / bucket_seconds))
-            spark_winbacks[bucket] += 1
-        stats[days] = {'retentionRate': round(len(active)*100/len(members),1) if members else 0,'retentionDelta':0,
-                       'winbacks':len(distinct_winbacks), 'recovered':float(recovered),
-                       'sparkRetention':[0]*7,'sparkAtRisk':[0]*7,'sparkExpired':[0]*7,'sparkWinbacks':spark_winbacks,'sparkChase':[0]*7}
-    return Response({'members':members,'chase':chase,'campaigns':campaigns,'playbooks':playbooks,'activity':activity,'periodStats':stats,
+    months = []
+    year, month = month_start.year, month_start.month
+    for _ in range(6):
+        months.append((year, month))
+        year, month = (year, month - 1) if month > 1 else (year - 1, 12)
+    months.reverse()
+    since = month_start.replace(year=months[0][0], month=months[0][1])
+    renewal_payment_ids = renewals.values('payment_id')
+    monthly_rows = {}
+    for row in (
+        Payment.objects.filter(pk__in=renewal_payment_ids, payment_date__gte=since)
+        .order_by()
+        .annotate(month=TruncMonth('payment_date'))
+        .values('month')
+        .annotate(customers=Count('customer_id', distinct=True), revenue=Sum('amount'))
+    ):
+        local_month = timezone.localtime(row['month'])
+        monthly_rows[(local_month.year, local_month.month)] = row
+
+    monthly_counts = [monthly_rows.get(key, {}).get('customers', 0) for key in months]
+    recovered = float(monthly_rows.get(months[-1], {}).get('revenue') or 0)
+    for days in (30, 90):
+        period_stats[days].update({
+            'winbacks': monthly_counts[-1],
+            'winbacksDelta': monthly_counts[-1] - monthly_counts[-2],
+            'recovered': recovered,
+            'sparkWinbacks': monthly_counts,
+            'sparkChase': [0] * 7,
+        })
+    return Response({'members':members,'chase':chase,'campaigns':campaigns,'playbooks':playbooks,'activity':activity,'periodStats':period_stats,
                      'staff':[{'id':str(u.pk),'name':u.get_full_name() or u.phone_number} for u in get_user_model().objects.filter(is_active=True,role__in=['admin','staff','technician','accountant','support']).only('id','first_name','last_name','phone_number')[:100]]})
 
 
