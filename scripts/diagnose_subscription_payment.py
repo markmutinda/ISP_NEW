@@ -1,8 +1,8 @@
-# Read-only: explain why a tenant's payment did or did not extend their period.
+﻿# Read-only: explain why a tenant's payment did or did not extend their period.
 #
-#   docker exec -i netily_backend python manage.py shell < diagnose_subscription_payment.py
+#   docker exec -i -e TENANT=<name> netily_backend python manage.py shell < scripts/diagnose_subscription_payment.py
 #
-# Looks up "shenacha" by default. Override with -e TENANT=<schema or company name>.
+# Pass the tenant with -e TENANT=<schema or company name>.
 # Nothing is written.
 import os
 from django.db.models import Q
@@ -11,11 +11,11 @@ from django_tenants.utils import schema_context
 from apps.core.models import Tenant
 from apps.subscriptions.models import CompanySubscription, SubscriptionPayment, BillingCycle
 
-needle = os.environ.get("TENANT", "shenacha").strip()
+needle = os.environ.get("TENANT", "").strip()
 now = timezone.now()
 f = lambda v: timezone.localtime(v).strftime("%Y-%m-%d %H:%M") if v else "-"
 
-matches = list(Tenant.objects.filter(schema_name=needle)) or list(
+matches = [] if not needle else list(Tenant.objects.filter(schema_name=needle)) or list(
     Tenant.objects.filter(Q(schema_name__icontains=needle) | Q(company__name__icontains=needle))
     .select_related("company")
 )
