@@ -251,7 +251,15 @@ class CompanySubscription(models.Model):
                 self.pk, self.company_id, start.isoformat(), end.isoformat(), (end - start).days,
                 self.billing_period, stack_info=True,
             )
-    
+        shortest = timedelta(days=365 if self.billing_period == "yearly" else 28)
+        if end - start < shortest - timedelta(hours=1):
+            logger.error(
+                "SUBSCRIPTION PERIOD TOO SHORT: subscription %s (company %s) period %s -> %s is %s days, "
+                "shorter than one %s period. A paying tenant is being short-changed.",
+                self.pk, self.company_id, start.isoformat(), end.isoformat(), (end - start).days,
+                self.billing_period, stack_info=True,
+            )
+
     @property
     def is_active(self) -> bool:
         """Check if subscription is currently active (including trial)"""
@@ -322,8 +330,19 @@ class CompanySubscription(models.Model):
             return self.plan.price_yearly
         return self.plan.price_monthly
 
+    @staticmethod
+    def _local(value):
+        """
+        Billing days are calendar days in Nairobi. Periods end at local
+        midnight, which is 21:00 the previous day in UTC, so day-of-month
+        maths on the UTC value lands a day off.
+        """
+        if value is not None and timezone.is_aware(value):
+            return timezone.localtime(value)
+        return value
+
     def _anchor_day_from(self, value=None) -> int:
-        value = value or self.current_period_start or self.current_period_end or timezone.now()
+        value = self._local(value or self.current_period_start or self.current_period_end or timezone.now())
         return max(1, min(31, int(self.billing_anchor_day or value.day)))
 
     @staticmethod
@@ -342,7 +361,7 @@ class CompanySubscription(models.Model):
         so a tenant who first paid on the 12th keeps the 12th as the recurring
         renewal date. Day 29-31 anchors clamp to shorter months.
         """
-        start = start or self.current_period_end or timezone.now()
+        start = self._local(start or self.current_period_end or timezone.now())
         anchor_day = self._anchor_day_from(start)
         end = start
         for _ in range(max(1, int(periods))):
@@ -350,24 +369,25 @@ class CompanySubscription(models.Model):
         return end
 
     def _one_period_end(self, start, anchor_day: int):
+        """
+        One payment buys one period: 28-31 days monthly, 365-366 yearly.
+        Land on the billing day when it falls inside that range. When it
+        does not (a start date that drifted off the billing day), give one
+        plain period from the start instead of a 57-day stretch (Dec 2026)
+        or a one-day stub (also Dec 2026, from a period ending at Nairobi midnight).
+        """
         months = 12 if self.billing_period == 'yearly' else 1
-        end = self._add_months(start, months, anchor_day)
-        while end <= start:
-            end = self._add_months(end, months, anchor_day)
-        # Never hand out more than one period. A start that sits before the
-        # anchor day (a lapsed tenant paying on the 2nd with a 28th anchor)
-        # would otherwise land on the anchor a whole month later: ~57 days.
-        # Fall back to the anchor inside the period instead.
+        shortest = timedelta(days=365 if months == 12 else 28)
         longest = timedelta(days=366 if months == 12 else 31)
-        if end - start > longest:
-            earlier = self._add_months(start, months - 1, anchor_day)
-            if earlier > start:
-                end = earlier
-        return end
+        for step in (months, months - 1, months + 1):
+            end = self._add_months(start, step, anchor_day)
+            if shortest <= end - start <= longest:
+                return end
+        return self._add_months(start, months, start.day)
 
     def ensure_billing_anchor(self, paid_at=None):
         if not self.billing_anchor_day:
-            anchor_source = paid_at or self.current_period_start or timezone.now()
+            anchor_source = self._local(paid_at or self.current_period_start or timezone.now())
             self.billing_anchor_day = max(1, min(31, int(anchor_source.day)))
         return self.billing_anchor_day
 
@@ -378,7 +398,7 @@ class CompanySubscription(models.Model):
         so the tenant gets exactly one full period, not a stretch snapped to
         an old anchor.
         """
-        self.billing_anchor_day = max(1, min(31, int(start.day)))
+        self.billing_anchor_day = max(1, min(31, int(self._local(start).day)))
         self.current_period_start = start
         self.current_period_end = self.next_period_end(start, periods)
         return self.current_period_end

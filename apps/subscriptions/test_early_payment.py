@@ -46,6 +46,27 @@ class ApplyPaidPeriodTests(SimpleTestCase):
                 # 3 days left + one month, not one month from today
                 self.assertEqual((sub.current_period_end - NOW).days, 34)
 
+    def test_period_ending_at_nairobi_midnight_buys_a_full_month(self):
+        # Dec 2026 regression: period ended 11 Dec 00:00 EAT (10 Dec 21:00 UTC),
+        # billing day 11, paid early on 8 Dec. The tenant was given one day.
+        sub = self._sub(status="active", end=datetime(2026, 12, 10, 21, 0, tzinfo=dt_timezone.utc))
+        sub.billing_anchor_day = 11
+        sub.apply_paid_period()
+        self.assertEqual(sub.current_period_end, datetime(2027, 1, 10, 21, 0, tzinfo=dt_timezone.utc))
+
+    def test_local_midnight_ends_never_give_a_stub_or_a_stretch(self):
+        from datetime import timedelta
+        start = datetime(2026, 1, 1, 21, 0, tzinfo=dt_timezone.utc)  # 2 Jan 00:00 EAT
+        for offset in range(366):
+            end = start + timedelta(days=offset)
+            for anchor in (1, 2, 15, 28, 29, 30, 31):
+                with self.subTest(end=end, anchor=anchor):
+                    sub = self._sub(status="active", end=end)
+                    sub.billing_anchor_day = anchor
+                    new_end = sub.next_period_end(end)
+                    self.assertGreaterEqual(new_end - end, timedelta(days=28))
+                    self.assertLessEqual(new_end - end, timedelta(days=31))
+
     def test_lapsed_past_due_starts_fresh_today(self):
         sub = self._sub(status="past_due", end=datetime(2026, 12, 1, 10, 0, tzinfo=dt_timezone.utc))
         self.assertEqual(sub.apply_paid_period(), "extended")
