@@ -4,7 +4,7 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import Count, F, Sum
+from django.db.models import Count, DateField, F, Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.db.models.functions import Coalesce, TruncDate, TruncMonth
@@ -218,7 +218,11 @@ def dataset(request):
     renewals = Subscription.objects.filter(
         payment__status='COMPLETED',
     ).annotate(
-        joined_on=TruncDate(Coalesce('customer__activation_date', 'customer__created_at')),
+        joined_on=Coalesce(
+            'customer__activation_date',
+            TruncDate('customer__created_at'),
+            output_field=DateField(),
+        ),
     ).filter(
         payment__payment_date__date__gt=F('joined_on'),
     ).order_by()
