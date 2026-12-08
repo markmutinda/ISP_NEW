@@ -16,6 +16,7 @@ These models live in the PUBLIC schema and handle:
 """
 
 import calendar
+import logging
 import secrets
 import uuid
 from datetime import timedelta
@@ -25,6 +26,8 @@ from django.conf import settings
 from django.db import models
 from django.core.validators import MinValueValidator
 from django.utils import timezone
+
+logger = logging.getLogger(__name__)
 
 
 class NetilyPlan(models.Model):
@@ -214,6 +217,40 @@ class CompanySubscription(models.Model):
     
     def __str__(self):
         return f"{self.company.name} - {self.plan.name} ({self.status})"
+
+    def save(self, *args, **kwargs):
+        self._check_period_length()
+        super().save(*args, **kwargs)
+
+    def _check_period_length(self):
+        """
+        Guard against a payment buying more than one billing period.
+
+        Payment code goes through next_period_end(), which caps every period
+        at 31 days (366 yearly). If any other code path ever writes a longer
+        paid period, log it loudly with a stack trace so it is caught the day
+        it happens instead of when tenants notice. Never blocks the save: a
+        payment callback must not fail after the money has arrived.
+
+        Deliberate long periods (a super admin setting an expiry by hand) set
+        ``_manual_period_override = True`` before saving.
+        """
+        if getattr(self, "_manual_period_override", False) or self.is_trial or self.status == "trialing":
+            return
+        start, end = self.current_period_start, self.current_period_end
+        if not start or not end:
+            return
+        from .perpetual import PERPETUAL_PERIOD_END
+        if end >= PERPETUAL_PERIOD_END - timedelta(days=1):
+            return
+        limit = timedelta(days=366 if self.billing_period == "yearly" else 31)
+        if end - start > limit:
+            logger.error(
+                "SUBSCRIPTION PERIOD TOO LONG: subscription %s (company %s) period %s -> %s is %s days, "
+                "longer than one %s period. Find the code path that set it.",
+                self.pk, self.company_id, start.isoformat(), end.isoformat(), (end - start).days,
+                self.billing_period, stack_info=True,
+            )
     
     @property
     def is_active(self) -> bool:

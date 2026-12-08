@@ -1108,6 +1108,8 @@ class TenantActivateView(APIView):
                 subscription = CompanySubscription.objects.filter(company=company).first()
                 if subscription:
                     subscription.status = "active"
+                    # A super admin choosing the expiry is a deliberate long period.
+                    subscription._manual_period_override = True
                     sub_fields = ["status", "updated_at"]
                     new_expiry = tenant.subscription_expiry
                     if new_expiry:

@@ -1960,3 +1960,49 @@ def refresh_metered_billing_estimates():
 def send_subscription_expiry_sms_reminders():
     """Backward-compatible alias for the invoice-based reminder sweep."""
     return send_subscription_invoice_reminders()
+
+
+@shared_task(name='apps.subscriptions.tasks.audit_subscription_periods_daily')
+def audit_subscription_periods_daily():
+    """
+    Daily safety net for the billing-day bug (Dec 2026): find any paid
+    subscription whose current period is longer than one billing period and
+    raise the alarm. Read-only; it never changes a subscription.
+
+    ``inflated`` rows mean code granted more than one period for one payment,
+    which should never happen again. ``unverified`` rows are usually manual
+    super admin extensions and are only counted.
+    """
+    from django.core.mail import mail_admins
+
+    from apps.subscriptions.period_audit import INFLATED, PAID_AHEAD, UNVERIFIED, find_extended
+
+    with schema_context(get_public_schema_name()):
+        findings = find_extended()
+
+    inflated = [f for f in findings if f.category == INFLATED]
+    counts = {
+        'inflated': len(inflated),
+        'unverified': sum(1 for f in findings if f.category == UNVERIFIED),
+        'paid_ahead': sum(1 for f in findings if f.category == PAID_AHEAD),
+    }
+    if inflated:
+        lines = [
+            f"{f.company} [{f.schema}]: {f.period_start:%Y-%m-%d} -> {f.period_end:%Y-%m-%d} "
+            f"({f.span_days} days, {f.excess_days} extra; {f.evidence})"
+            for f in inflated
+        ]
+        logger.error(
+            "SUBSCRIPTION PERIOD AUDIT: %d subscription(s) got more than one billing period for one payment:\n%s\n"
+            "Review: python manage.py audit_subscription_periods ; fix: python manage.py trim_subscription_excess",
+            len(inflated), "\n".join(lines),
+        )
+        mail_admins(
+            subject=f"[Netily] {len(inflated)} subscription(s) with more than one billing period",
+            message="\n".join(lines) + "\n\nReview with: python manage.py audit_subscription_periods\n"
+                    "Fix with: python manage.py trim_subscription_excess (preview first)",
+            fail_silently=True,
+        )
+    else:
+        logger.info("Subscription period audit clean: %s", counts)
+    return counts

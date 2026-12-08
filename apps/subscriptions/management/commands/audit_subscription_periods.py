@@ -1,83 +1,105 @@
 """
-Find tenant subscriptions whose current period is longer than one billing
-period (more than 31 days monthly / 366 days yearly) and, with --apply, trim
-them back to one period from their start date.
+STEP 1 (read-only): list every tenant whose next subscription payment is more
+than one billing period away, and say why.
 
-Background: lapsed renewals used to keep the old billing day, so a tenant with
-a 28th billing day paying on the 2nd got until the 28th of the following month.
-New payments are fixed; this cleans up periods created before the fix.
+    python manage.py audit_subscription_periods
+    python manage.py audit_subscription_periods --csv periods.csv
+    python manage.py audit_subscription_periods --tenant acme --tenant bluenet
 
-Read-only by default. Early renewals are NOT flagged: paying early extends
-from the current end date, so the period itself is still one month long.
+Each tenant gets one category (see apps/subscriptions/period_audit.py):
+
+    inflated    the billing-day bug gave more than one period for one payment -> trim
+    unverified  longer than one period, not made by the bug (manual extension?) -> review
+    paid_ahead  renewed early, the extra time is paid for -> keep
+
+Nothing is ever changed by this command. Trim with trim_subscription_excess.
 """
-from datetime import timedelta
+import csv
 
 from django.core.management.base import BaseCommand
-from django.db import transaction
 from django.utils import timezone
 from django_tenants.utils import get_public_schema_name, schema_context
 
-from apps.subscriptions.models import BillingCycle, CompanySubscription
-from apps.subscriptions.perpetual import PERPETUAL_PERIOD_END
+from apps.subscriptions.period_audit import INFLATED, PAID_AHEAD, UNVERIFIED, find_extended
+
+CSV_COLUMNS = [
+    "category", "company", "schema", "plan", "billing_period", "status",
+    "period_start", "period_end", "span_days", "days_left", "anchor_day",
+    "correct_end", "excess_days", "trim_to", "days_removed", "new_anchor_day",
+    "evidence", "notes", "advice", "subscription_id",
+]
 
 
 class Command(BaseCommand):
-    help = "List (and optionally trim) tenant subscription periods longer than one billing period."
+    help = "Read-only: list tenants whose subscription runs more than one billing period ahead, and why."
 
     def add_arguments(self, parser):
-        parser.add_argument("--apply", action="store_true", help="Trim the flagged periods. Without this nothing is changed.")
-        parser.add_argument("--tenant", action="append", default=[], help="Limit to a schema name or company name (repeatable).")
+        parser.add_argument("--tenant", action="append", default=[], help="Company name, schema or subdomain (repeatable, partial match).")
+        parser.add_argument("--csv", dest="csv_path", help="Also write the full report to this CSV file.")
+        parser.add_argument("--category", choices=[INFLATED, UNVERIFIED, PAID_AHEAD], action="append", default=[], help="Only show these categories.")
+        parser.add_argument("--min-notice-days", type=int, default=7, help="Used to preview the trim date (default 7, same as the trim command).")
+        parser.add_argument("--apply", action="store_true", help=(
+            "Removed. Trimming now lives in trim_subscription_excess (backup, rollback, notice period)."
+        ))
 
     def handle(self, *args, **options):
-        apply = bool(options["apply"])
-        filters = [str(v).strip().lower() for v in options.get("tenant") or [] if str(v).strip()]
-        flagged = trimmed = 0
+        if options["apply"]:
+            self.stderr.write(self.style.ERROR(
+                "audit_subscription_periods is read-only now. Use:\n"
+                "  python manage.py trim_subscription_excess            (preview)\n"
+                "  python manage.py trim_subscription_excess --apply ...  (trim)"
+            ))
+            return
 
         with schema_context(get_public_schema_name()):
-            qs = (
-                CompanySubscription.objects.select_related("company", "company__tenant")
-                .filter(is_trial=False, current_period_start__isnull=False, current_period_end__isnull=False)
-                .exclude(current_period_end__gte=PERPETUAL_PERIOD_END - timedelta(days=1))
-                .order_by("company__name")
-            )
-            for sub in qs:
-                tenant = getattr(sub.company, "tenant", None)
-                label_bits = [sub.company.name.lower(), getattr(tenant, "schema_name", "").lower()]
-                if filters and not any(f in bit for f in filters for bit in label_bits):
-                    continue
+            findings = find_extended(options["tenant"], min_notice_days=options["min_notice_days"])
+        if options["category"]:
+            findings = [f for f in findings if f.category in options["category"]]
 
-                longest = timedelta(days=366 if sub.billing_period == "yearly" else 31)
-                span = sub.current_period_end - sub.current_period_start
-                if span <= longest:
-                    continue
+        if not findings:
+            self.stdout.write(self.style.SUCCESS("No tenant runs more than one billing period ahead."))
+            return
 
-                flagged += 1
-                old_start, old_end = sub.current_period_start, sub.current_period_end
-                probe = CompanySubscription(billing_period=sub.billing_period)
-                new_end = probe.begin_new_period(old_start)
+        titles = {
+            INFLATED: "INFLATED by the billing-day bug (trim with trim_subscription_excess)",
+            UNVERIFIED: "UNVERIFIED long periods (review by hand, not trimmed automatically)",
+            PAID_AHEAD: "PAID AHEAD by renewing early (keep)",
+        }
+        for category in (INFLATED, UNVERIFIED, PAID_AHEAD):
+            group = [f for f in findings if f.category == category]
+            if not group:
+                continue
+            style = {INFLATED: self.style.ERROR, UNVERIFIED: self.style.WARNING, PAID_AHEAD: self.style.SUCCESS}[category]
+            self.stdout.write("")
+            self.stdout.write(style(f"{titles[category]}: {len(group)}"))
+            for f in group:
                 line = (
-                    f"{sub.company.name} | {getattr(tenant, 'schema_name', '-')} | {sub.billing_period} | "
-                    f"{old_start:%Y-%m-%d} -> {old_end:%Y-%m-%d} ({span.days} days) | "
-                    f"one period ends {new_end:%Y-%m-%d} | extra days {(old_end - new_end).days}"
+                    f"  {f.company} [{f.schema}] {f.billing_period} {f.status} | "
+                    f"{_d(f.period_start)} -> {_d(f.period_end)} ({f.span_days} days, {f.days_left} left)"
                 )
-                if not apply:
-                    self.stdout.write(f"Would trim: {line}")
-                    continue
+                if f.category != PAID_AHEAD:
+                    line += f" | one period ends {_d(f.correct_end)}, {f.excess_days} extra days"
+                    if f.trim_to:
+                        line += f" | would trim to {_d(f.trim_to)} (-{f.days_removed} days)"
+                self.stdout.write(line)
+                self.stdout.write(f"      evidence: {f.evidence}" + (f" | {'; '.join(f.notes)}" if f.notes else ""))
 
-                with transaction.atomic():
-                    locked = CompanySubscription.objects.select_for_update().get(pk=sub.pk)
-                    if locked.current_period_start != old_start or locked.current_period_end != old_end:
-                        self.stdout.write(self.style.WARNING(f"Skipped (changed meanwhile): {sub.company.name}"))
-                        continue
-                    locked.begin_new_period(old_start)
-                    locked.save(update_fields=["billing_anchor_day", "current_period_start", "current_period_end", "updated_at"])
-                    if tenant:
-                        BillingCycle.objects.filter(
-                            tenant=tenant, subscription=locked, status="active",
-                            start_date=old_start, end_date=old_end,
-                        ).update(end_date=locked.current_period_end)
-                trimmed += 1
-                self.stdout.write(self.style.SUCCESS(f"Trimmed: {line}"))
+        counts = {c: sum(1 for f in findings if f.category == c) for c in (INFLATED, UNVERIFIED, PAID_AHEAD)}
+        extra = sum(f.excess_days for f in findings if f.category == INFLATED)
+        self.stdout.write("")
+        self.stdout.write(self.style.SUCCESS(
+            f"Summary at {timezone.localtime():%Y-%m-%d %H:%M}: inflated={counts[INFLATED]} "
+            f"({extra} extra days in total), unverified={counts[UNVERIFIED]}, paid_ahead={counts[PAID_AHEAD]}. Nothing changed."
+        ))
 
-        mode = "applied" if apply else "dry run, nothing changed"
-        self.stdout.write(self.style.SUCCESS(f"Done ({mode}): flagged={flagged} trimmed={trimmed} at {timezone.now():%Y-%m-%d %H:%M}"))
+        if options.get("csv_path"):
+            with open(options["csv_path"], "w", newline="", encoding="utf-8") as fh:
+                writer = csv.DictWriter(fh, fieldnames=CSV_COLUMNS, extrasaction="ignore")
+                writer.writeheader()
+                for f in findings:
+                    writer.writerow(f.as_row())
+            self.stdout.write(self.style.SUCCESS(f"Wrote {len(findings)} rows to {options['csv_path']}"))
+
+
+def _d(value):
+    return timezone.localtime(value).strftime("%Y-%m-%d") if value else "-"
