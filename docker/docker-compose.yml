@@ -593,6 +593,7 @@ services:
       - GENIEACS_FS_HOSTNAME=acs.netily.co.ke
       - GENIEACS_UI_INTERFACE=0.0.0.0
       - GENIEACS_UI_PORT=3300
+      - GENIEACS_UI_JWT_SECRET=${GENIEACS_UI_JWT_SECRET}
       - GENIEACS_EXT_DIR=/opt/genieacs/ext
       - NETILY_AUTH_HOST=web
       - NETILY_AUTH_PORT=8000
