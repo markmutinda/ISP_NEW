@@ -1779,27 +1779,29 @@ class TenantGrowthView(APIView):
 
     def get(self, request):
         _ensure_public()
-        now = timezone.now()
-        months = int(request.query_params.get("months", 12))
+        try:
+            months = max(1, min(int(request.query_params.get("months", 12)), 36))
+        except (TypeError, ValueError):
+            months = 12
+        today = timezone.localdate()
+        keys = []
+        for offset in range(months - 1, -1, -1):
+            index = today.year * 12 + today.month - 1 - offset
+            keys.append((index // 12, index % 12 + 1))
         data = []
-
-        for i in range(months - 1, -1, -1):
-            dt = now - timedelta(days=30 * i)
-            year, month = dt.year, dt.month
-            new = Tenant.objects.filter(
-                created_at__year=year, created_at__month=month
-            ).count()
-            cumulative = Tenant.objects.filter(
-                created_at__year__lte=year,
-                created_at__month__lte=month if dt.year == year else 12,
-            ).count()
-            data.append({
-                "month": f"{year}-{month:02d}",
-                "new_tenants": new,
-                "cumulative": Tenant.objects.filter(
-                    created_at__lte=dt.replace(day=28)
-                ).count(),
-            })
+        start = timezone.make_aware(datetime(keys[0][0], keys[0][1], 1))
+        counts = {
+            (row["month"].year, row["month"].month): row["total"]
+            for row in Tenant.objects.filter(created_at__gte=start)
+            .annotate(month=TruncMonth("created_at"))
+            .values("month")
+            .annotate(total=Count("id"))
+        }
+        cumulative = Tenant.objects.filter(created_at__lt=start).count()
+        for year, month in keys:
+            added = counts.get((year, month), 0)
+            cumulative += added
+            data.append({"month": f"{year}-{month:02d}", "new_tenants": added, "cumulative": cumulative})
 
         return Response(data)
 
@@ -1810,11 +1812,18 @@ class ChurnView(APIView):
 
     def get(self, request):
         _ensure_public()
-        total = Tenant.objects.count()
-        active = Tenant.objects.filter(status="active").count()
-        trial = Tenant.objects.filter(status="trial").count()
-        suspended = Tenant.objects.filter(status="suspended").count()
-        cancelled = Tenant.objects.filter(status="cancelled").count()
+        tenant_counts = Tenant.objects.aggregate(
+            total=Count("id"),
+            active=Count("id", filter=Q(status="active")),
+            trial=Count("id", filter=Q(status="trial")),
+            suspended=Count("id", filter=Q(status="suspended")),
+            cancelled=Count("id", filter=Q(status="cancelled")),
+        )
+        total = tenant_counts["total"] or 0
+        active = tenant_counts["active"] or 0
+        trial = tenant_counts["trial"] or 0
+        suspended = tenant_counts["suspended"] or 0
+        cancelled = tenant_counts["cancelled"] or 0
         churn_rate = round(((suspended + cancelled) / total * 100), 2) if total > 0 else 0
 
         try:
@@ -1853,22 +1862,41 @@ class PlanDistributionView(APIView):
         _ensure_public()
         try:
             from apps.subscriptions.models import NetilyPlan, CompanySubscription
-            plans = NetilyPlan.objects.all().order_by("sort_order")
+            plans = list(NetilyPlan.objects.all().order_by("sort_order"))
+            grouped = {}
+            for row in CompanySubscription.objects.values(
+                "plan_id", "billing_period", "plan__is_metered"
+            ).annotate(
+                subscriber_count=Count("id"),
+                active_count=Count("id", filter=Q(status="active", is_trial=False)),
+                trial_count=Count("id", filter=Q(is_trial=True)),
+            ):
+                grouped.setdefault(row["plan_id"], []).append(row)
             data = []
-            for p in plans:
-                count = CompanySubscription.objects.filter(plan=p).count()
-                revenue = (
-                    CompanySubscription.objects
-                    .filter(plan=p, status="active")
-                    .aggregate(t=Sum("plan__price_monthly"))["t"]
-                    or 0
-                )
+            for plan in plans:
+                stats = grouped.get(plan.id, [])
+                price = plan.price_monthly or 0
+                subscriber_count = sum(row["subscriber_count"] or 0 for row in stats)
+                active_count = sum(row["active_count"] or 0 for row in stats)
+                trial_count = sum(row["trial_count"] or 0 for row in stats)
+                monthly_revenue = 0
+                for row in stats:
+                    count = row["active_count"] or 0
+                    if row["plan__is_metered"]:
+                        monthly_price = plan.base_license_fee or 0
+                    elif row["billing_period"] == "yearly":
+                        monthly_price = (plan.price_yearly or 0) / 12
+                    else:
+                        monthly_price = plan.price_monthly or 0
+                    monthly_revenue += monthly_price * count
                 data.append({
-                    "plan_name": p.name,
-                    "plan_code": p.code,
-                    "subscriber_count": count,
-                    "monthly_revenue": float(revenue),
-                    "price_monthly": float(p.price_monthly),
+                    "plan_name": plan.name,
+                    "plan_code": plan.code,
+                    "subscriber_count": subscriber_count,
+                    "active_count": active_count,
+                    "trial_count": trial_count,
+                    "monthly_revenue": float(monthly_revenue),
+                    "price_monthly": float(price),
                 })
             return Response(data)
         except Exception:
