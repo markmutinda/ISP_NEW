@@ -53,12 +53,13 @@ class ProductSerializer(serializers.ModelSerializer):
     isFeatured = serializers.BooleanField(source="is_featured", read_only=True)
     isTrending = serializers.BooleanField(source="is_trending", read_only=True)
     createdAt = serializers.DateTimeField(source="created_at", read_only=True)
+    updatedAt = serializers.DateTimeField(source="updated_at", read_only=True)
 
     class Meta:
         model = Product
         fields = ["id", "name", "brand", "category", "categorySlug", "price", "currency", "compareAtPrice", "image",
                   "hoverImage", "summary", "longDescription", "details", "materials", "care", "specsSheet",
-                  "warranty", "madeIn", "sizes", "colors", "inStock", "isFeatured", "isTrending", "createdAt"]
+                  "warranty", "madeIn", "sizes", "colors", "inStock", "isFeatured", "isTrending", "createdAt", "updatedAt"]
         read_only_fields = fields
 
     def get_hoverImage(self, obj):
