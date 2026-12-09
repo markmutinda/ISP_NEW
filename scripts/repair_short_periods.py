@@ -1,4 +1,4 @@
-# Repair paid periods that came out shorter than one billing cycle (Dec 2026:
+﻿# Repair paid periods that came out shorter than one billing cycle (Dec 2026:
 # periods ending at Nairobi midnight were renewed by one day instead of a month).
 #
 #   Preview (default): docker exec -i netily_backend python manage.py shell < scripts/repair_short_periods.py
@@ -54,7 +54,7 @@ if APPLY and rows:
             sub.save(update_fields=["current_period_end", "billing_anchor_day", "status", "updated_at"])
 
             for c in BillingCycle.objects.filter(subscription=sub, start_date=start, end_date=end):
-                rec["cycles"].append({"id": c.pk, "end_date": c.end_date.isoformat()})
+                rec["cycles"].append({"id": str(c.pk), "end_date": c.end_date.isoformat()})
                 c.end_date = new_end
                 c.save(update_fields=["end_date"])
             for p in SubscriptionPayment.objects.filter(subscription=sub, period_start=start, period_end=end):
@@ -71,8 +71,8 @@ if APPLY and rows:
 
     path = f"/tmp/short_period_backup_{timezone.localtime(now):%Y%m%d_%H%M%S}.json"
     with open(path, "w") as fh:
-        json.dump(backup, fh, indent=2)
+        json.dump(backup, fh, indent=2, default=str)
     print(f"\nDone. Backup: {path}")
-    print(json.dumps(backup, indent=2))
+    print(json.dumps(backup, indent=2, default=str))
 elif rows:
     print("\nRerun with -e APPLY=1 to fix these.")
