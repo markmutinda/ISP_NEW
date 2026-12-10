@@ -21,12 +21,12 @@ from apps.superadmin.permissions import IsSuperAdmin
 from utils.phone import is_valid_phone_number, normalize_phone_number
 
 from .cache import get_catalog_version
-from .models import Category, Order, Product, ShopSettings
+from .models import Category, Order, Product, ShopBanner, ShopSettings
 from .serializers import (
     AdminCategorySerializer, AdminOrderDetailSerializer, AdminOrderListSerializer,
-    AdminShopSettingsSerializer,
+    AdminShopBannerSerializer, AdminShopSettingsSerializer,
     AdminProductSerializer, CategorySerializer, CheckoutSerializer, OrderPublicSerializer,
-    ProductSerializer, ShopSettingsSerializer,
+    ProductSerializer, ShopBannerSerializer, ShopSettingsSerializer,
 )
 from .services.orders import create_order, release_stock
 from .services.payments import apply_payment_result, initiate_mpesa_payment, mark_order_paid
@@ -61,6 +61,21 @@ class CategoryListView(PublicAPIView):
             )
             return list(CategorySerializer(qs, many=True).data)
         return Response(_cached(f"shop:cats:{get_catalog_version()}", build))
+
+
+class BannerListView(PublicAPIView):
+    """Live hero banners, in display order. Cached per catalogue version for a minute,
+    so a scheduled banner appears or ends within about a minute of its time."""
+
+    def get(self, request):
+        def build():
+            now = timezone.now()
+            qs = ShopBanner.objects.filter(is_active=True).filter(
+                Q(starts_at__isnull=True) | Q(starts_at__lte=now),
+                Q(ends_at__isnull=True) | Q(ends_at__gt=now),
+            )[:10]
+            return list(ShopBannerSerializer(qs, many=True).data)
+        return Response(_cached(f"shop:banners:{get_catalog_version()}", build))
 
 
 class ShopSettingsView(PublicAPIView):
@@ -255,6 +270,29 @@ ORDER_TRANSITIONS = {
     Order.PROCESSING: {Order.SHIPPED, Order.CANCELLED},
     Order.SHIPPED: {Order.DELIVERED},
 }
+
+
+class AdminBannerViewSet(viewsets.ModelViewSet):
+    """Hero banners. Unpaginated: a slider holds a handful of slides."""
+    permission_classes = [IsAuthenticated, IsSuperAdmin]
+    serializer_class = AdminShopBannerSerializer
+    queryset = ShopBanner.objects.all()
+    pagination_class = None
+
+    @action(detail=False, methods=["post"])
+    def reorder(self, request):
+        """Body: {"ids": [3, 1, 2]}. Sets sort_order to match that order."""
+        ids = request.data.get("ids")
+        if not isinstance(ids, list) or not all(isinstance(i, int) for i in ids):
+            return Response({"detail": "Send ids as a list of banner ids."}, status=status.HTTP_400_BAD_REQUEST)
+        banners = {b.pk: b for b in ShopBanner.objects.filter(pk__in=ids)}
+        with transaction.atomic():
+            for position, pk in enumerate(ids):
+                banner = banners.get(pk)
+                if banner and banner.sort_order != position:
+                    banner.sort_order = position
+                    banner.save(update_fields=["sort_order", "updated_at"])
+        return Response(AdminShopBannerSerializer(ShopBanner.objects.all(), many=True).data)
 
 
 class AdminCategoryViewSet(viewsets.ModelViewSet):

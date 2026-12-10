@@ -5,7 +5,7 @@ from rest_framework.validators import UniqueValidator
 
 from utils.phone import is_valid_phone_number, normalize_phone_number
 
-from .models import Category, Order, OrderItem, Product, ShopSettings
+from .models import Category, Order, OrderItem, Product, ShopBanner, ShopSettings
 
 
 # ───────────── Public (read) ─────────────
@@ -192,8 +192,64 @@ class AdminShopSettingsSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         for field in ("hero_primary_href", "hero_secondary_href"):
             value = str(attrs.get(field, getattr(self.instance, field, "")) or "").strip()
-            if value and not (value.startswith("/") or value.startswith("https://") or value.startswith("http://")):
+            if value and not is_safe_link(value):
                 raise serializers.ValidationError({field: "Use an internal path or a full http(s) URL."})
+        return attrs
+
+
+def is_safe_link(value: str) -> bool:
+    """An internal path (/shop/...) or an http(s) URL. Rejects //host, which browsers treat as another site."""
+    value = value.strip()
+    if value.startswith("/"):
+        return not value.startswith("//") and "\\" not in value
+    return value.startswith("https://") or value.startswith("http://")
+
+
+class ShopBannerSerializer(serializers.ModelSerializer):
+    """Public, camelCase to match the storefront."""
+    ctaLabel = serializers.CharField(source="cta_label", read_only=True)
+    ctaHref = serializers.CharField(source="cta_href", read_only=True)
+    imageAlt = serializers.CharField(source="image_alt", read_only=True)
+
+    class Meta:
+        model = ShopBanner
+        fields = ["id", "title", "subtitle", "eyebrow", "badge", "ctaLabel", "ctaHref", "image", "imageAlt", "layout", "theme"]
+        read_only_fields = fields
+
+
+class AdminShopBannerSerializer(serializers.ModelSerializer):
+    status = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ShopBanner
+        fields = [
+            "id", "title", "subtitle", "eyebrow", "badge", "cta_label", "cta_href", "image", "image_alt",
+            "layout", "theme", "starts_at", "ends_at", "is_active", "sort_order", "status", "created_at", "updated_at",
+        ]
+        read_only_fields = ["id", "status", "created_at", "updated_at"]
+
+    def get_status(self, obj):
+        return obj.status()
+
+    def validate_title(self, v):
+        v = v.strip()
+        if not v:
+            raise serializers.ValidationError("Enter a headline.")
+        return v
+
+    def validate_cta_href(self, v):
+        v = v.strip()
+        if not is_safe_link(v):
+            raise serializers.ValidationError("Use a shop path such as /shop/category/routers-gateways, or a full https:// link.")
+        return v
+
+    def validate(self, attrs):
+        get = lambda k: attrs.get(k, getattr(self.instance, k, None) if self.instance else None)
+        starts, ends = get("starts_at"), get("ends_at")
+        if starts and ends and ends <= starts:
+            raise serializers.ValidationError({"ends_at": "The end must be after the start."})
+        if get("layout") == ShopBanner.LAYOUT_PHOTO and not (get("image") or "").strip():
+            raise serializers.ValidationError({"image": "A full-photo banner needs an image."})
         return attrs
 
 

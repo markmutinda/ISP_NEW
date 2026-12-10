@@ -70,6 +70,67 @@ class ShopSettings(models.Model):
         return self.store_name
 
 
+class ShopBanner(models.Model):
+    """A slide in the storefront hero slider. Managed by platform superadmins.
+
+    Two layouts:
+    - product: brand-colour backdrop with the text on the left and a product
+      photo on a white stage on the right. Works with plain packshots.
+    - photo: a full-width image (for example AI or campaign artwork) with the
+      text over a dark gradient so it stays readable.
+
+    A banner is live when it is active and today is inside its optional
+    starts_at / ends_at window, so promotions can be scheduled ahead.
+    """
+
+    LAYOUT_PRODUCT = 'product'
+    LAYOUT_PHOTO = 'photo'
+    LAYOUT_CHOICES = [(LAYOUT_PRODUCT, 'Product spotlight'), (LAYOUT_PHOTO, 'Full photo')]
+    THEME_CHOICES = [
+        ('ocean', 'Ocean blue'),
+        ('midnight', 'Midnight'),
+        ('emerald', 'Emerald'),
+        ('sunset', 'Sunset'),
+        ('violet', 'Violet'),
+    ]
+
+    title = models.CharField(max_length=90)
+    subtitle = models.CharField(max_length=200, blank=True, default='')
+    eyebrow = models.CharField(max_length=40, blank=True, default='')
+    badge = models.CharField(max_length=24, blank=True, default='')
+    cta_label = models.CharField(max_length=30, default='Shop now')
+    cta_href = models.CharField(max_length=300, default='/shop/catalog')
+    image = models.CharField(max_length=500, blank=True, default='')
+    image_alt = models.CharField(max_length=160, blank=True, default='')
+    layout = models.CharField(max_length=12, choices=LAYOUT_CHOICES, default=LAYOUT_PRODUCT)
+    theme = models.CharField(max_length=12, choices=THEME_CHOICES, default='ocean')
+    starts_at = models.DateTimeField(null=True, blank=True)
+    ends_at = models.DateTimeField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+    sort_order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['sort_order', '-created_at']
+
+    def __str__(self):
+        return self.title
+
+    def status(self, now=None):
+        """live, scheduled, ended or hidden."""
+        from django.utils import timezone
+
+        if not self.is_active:
+            return 'hidden'
+        now = now or timezone.now()
+        if self.starts_at and self.starts_at > now:
+            return 'scheduled'
+        if self.ends_at and self.ends_at <= now:
+            return 'ended'
+        return 'live'
+
+
 class Product(models.Model):
     slug = models.SlugField(max_length=160, unique=True)          # public product id used by the frontend
     name = models.CharField(max_length=255)

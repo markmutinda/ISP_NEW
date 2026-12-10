@@ -4,6 +4,7 @@ from rest_framework.routers import SimpleRouter
 from . import views
 
 router = SimpleRouter()
+router.register("admin/banners", views.AdminBannerViewSet, basename="shop-admin-banner")
 router.register("admin/categories", views.AdminCategoryViewSet, basename="shop-admin-category")
 router.register("admin/products", views.AdminProductViewSet, basename="shop-admin-product")
 router.register("admin/orders", views.AdminOrderViewSet, basename="shop-admin-order")
@@ -13,6 +14,7 @@ urlpatterns = [
     path("admin/settings/", views.AdminShopSettingsView.as_view()),
     path("admin/uploads/", views.AdminShopImageUploadView.as_view()),
     path("admin/catalog/", views.AdminStarterCatalogView.as_view()),
+    path("banners/", views.BannerListView.as_view()),
     path("categories/", views.CategoryListView.as_view()),
     path("products/", views.ProductListView.as_view()),
     path("products/<slug:slug>/", views.ProductDetailView.as_view()),
