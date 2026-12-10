@@ -183,9 +183,10 @@ class HotspotLoyaltyRedeemView(APIView):
                     session_timeout = None
 
                 from apps.billing.services.hotspot_radius_service import HotspotRadiusService
+                from apps.billing.services.hotspot_credentials import device_password
                 ok = HotspotRadiusService().create_hotspot_credentials(
                     username=access_code,
-                    password=access_code,
+                    password=device_password(access_code),
                     router=router,
                     plan=_RewardPlan(),
                     expires_at=expires_at,
@@ -257,6 +258,7 @@ class HotspotLoyaltyRedeemView(APIView):
                 return Response({
                     'status': 'success',
                     'access_code': access_code,
+                    'password': device_password(access_code),
                     'expires_at': expires_at.isoformat(),
                     'reward_minutes': reward.hotspot_reward_minutes,
                     'points_used': reward.points_cost,

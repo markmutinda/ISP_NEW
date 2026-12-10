@@ -21,7 +21,7 @@ def settle_hotspot_session(session, receipt: str = '') -> bool:
     """
     from apps.billing.models.hotspot_models import HotspotSession
     from apps.billing.services.hotspot_radius_service import HotspotRadiusService
-    from apps.billing.services.hotspot_credentials import schedule_tv_login_push
+    from apps.billing.services.hotspot_credentials import schedule_tv_login_push, device_password
     from apps.messaging.tasks import send_hotspot_welcome_sms
 
     schema = connection.schema_name
@@ -42,7 +42,7 @@ def settle_hotspot_session(session, receipt: str = '') -> bool:
 
             ok = HotspotRadiusService().create_hotspot_credentials(
                 username=s.access_code,
-                password=s.access_code,
+                password=device_password(s.access_code),
                 router=s.router,
                 plan=s.plan,
                 expires_at=s.expires_at,

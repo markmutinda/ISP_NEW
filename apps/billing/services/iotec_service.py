@@ -311,10 +311,10 @@ def settle_payment(payment_id, data):
                 try:
                     hotspot_session.activate(hotspot_session.access_code)
                     from apps.billing.services.hotspot_radius_service import HotspotRadiusService
-                    from apps.billing.services.hotspot_credentials import schedule_tv_login_push
+                    from apps.billing.services.hotspot_credentials import schedule_tv_login_push, device_password
                     HotspotRadiusService().create_hotspot_credentials(
                         username=hotspot_session.access_code,
-                        password=hotspot_session.access_code,
+                        password=device_password(hotspot_session.access_code),
                         router=hotspot_session.router,
                         plan=hotspot_session.plan,
                         expires_at=hotspot_session.expires_at,

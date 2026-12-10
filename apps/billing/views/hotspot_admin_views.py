@@ -26,6 +26,7 @@ from apps.billing.serializers.hotspot_serializers import (
 from apps.network.models.router_models import Router
 from apps.core.models import AuditLog
 from apps.core.permissions import HasRoleAccessPolicy, IsAdminOrStaff
+from apps.billing.services.hotspot_credentials import device_password
 from utils.pagination import StandardResultsSetPagination
 
 logger = logging.getLogger(__name__)
@@ -1068,7 +1069,7 @@ class HotspotSessionExtendView(APIView):
                 return Response({'error': 'Session has no access code'}, status=status.HTTP_400_BAD_REQUEST)
             ok = HotspotRadiusService().create_hotspot_credentials(
                 username=session.access_code,
-                password=session.access_code,
+                password=device_password(session.access_code),
                 router=session.router,
                 plan=session.plan,
                 expires_at=new_expiry,

@@ -707,6 +707,7 @@ def push_hotspot_login(self, session_id: str, schema_name: str):
     from django_tenants.utils import schema_context
     from apps.billing.models.hotspot_models import HotspotSession
     from apps.network.integrations.mikrotik_api import MikrotikAPI
+    from apps.billing.services.hotspot_credentials import device_password
 
     with schema_context(schema_name):
         s = (HotspotSession.objects
@@ -717,7 +718,7 @@ def push_hotspot_login(self, session_id: str, schema_name: str):
             return
 
         res = MikrotikAPI(s.router).hotspot_active_login(
-            s.access_code, s.access_code, s.mac_address
+            s.access_code, device_password(s.access_code), s.mac_address
         )
         if res.get('ok'):
             return

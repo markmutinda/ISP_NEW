@@ -5,9 +5,12 @@ Slot 1 = the client's canonical username (e.g. MXA-BKCS).
 Slots 2..N = "<canonical>-<n>", matching the naming already used by
 HotspotPurchaseView / HotspotPhoneReconnectView.
 """
+import hashlib
+import hmac
 import re
 from typing import Dict, List
 
+from django.conf import settings
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Sum
@@ -17,9 +20,34 @@ SLOT_CODE_RE = re.compile(r'^(?P<base>[A-Z0-9]{4}-[A-Z0-9]{4})-(?P<slot>\d{1,2})
 MAX_DEVICE_SLOTS = 10  # hard cap: protects SMS length and abuse
 
 
+def generate_device_password(username: str) -> str:
+    """Stable 5-digit numeric password derived from username (no leading zero)."""
+    digest = hmac.new(
+        settings.SECRET_KEY.encode(),
+        f"hotspot-pw:{(username or '').upper()}".encode(),
+        hashlib.sha256,
+    ).digest()
+    return str(10000 + int.from_bytes(digest[:8], 'big') % 90000)
+
+
+def device_passwords(usernames) -> Dict[str, str]:
+    """Return existing RADIUS passwords where present, else stable derived passwords."""
+    from apps.radius.models import RadCheck
+
+    names = [username for username in dict.fromkeys(usernames) if username]
+    if not names:
+        return {}
+    stored = dict(
+        RadCheck.objects
+        .filter(username__in=names, attribute='Cleartext-Password')
+        .values_list('username', 'value')
+    )
+    return {username: (stored.get(username) or generate_device_password(username)) for username in names}
+
+
 def device_password(username: str) -> str:
-    """Single source of truth for the hotspot password (currently == username)."""
-    return username
+    """Single source of truth for a hotspot login password."""
+    return device_passwords([username]).get(username, '') if username else ''
 
 
 def device_limit(plan) -> int:
@@ -43,11 +71,12 @@ def build_device_credentials(session) -> List[Dict]:
         return [{'slot': 1, 'username': code, 'password': device_password(code)}]
 
     base = code.upper()
-    out = []
-    for n in range(1, limit + 1):
-        user = base if n == 1 else f"{base}-{n}"
-        out.append({'slot': n, 'username': user, 'password': device_password(user)})
-    return out
+    users = [base if n == 1 else f"{base}-{n}" for n in range(1, limit + 1)]
+    passwords = device_passwords(users)
+    return [
+        {'slot': n, 'username': username, 'password': passwords[username]}
+        for n, username in enumerate(users, 1)
+    ]
 
 
 # ═══════════════════════════════════════════════════════════════════════════

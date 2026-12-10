@@ -95,11 +95,12 @@ def _ensure_session_radius_credentials(session: HotspotSession) -> bool:
 
     try:
         from apps.billing.services.hotspot_radius_service import HotspotRadiusService
+        from apps.billing.services.hotspot_credentials import device_password
 
         radius_service = HotspotRadiusService()
         ok = radius_service.create_hotspot_credentials(
             username=session.access_code,
-            password=session.access_code,
+            password=device_password(session.access_code),
             router=session.router,
             plan=session.plan,
             expires_at=session.expires_at,

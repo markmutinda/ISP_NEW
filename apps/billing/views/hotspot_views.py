@@ -1198,6 +1198,7 @@ class HotspotPurchaseStatusView(APIView):
                     'status': 'success',
                     'message': 'Payment received! You are now connected.',
                     'access_code': session.access_code,
+                    'password': device_password(session.access_code),
                     'expires_at': session.expires_at,
                     'duration_display': session.plan.duration_display,
                     'data_remaining_mb': session.data_remaining_mb,
@@ -1231,6 +1232,7 @@ class HotspotPurchaseStatusView(APIView):
                     'status': 'success',
                     'message': 'Payment received! You are now connected.',
                     'access_code': session.access_code,
+                    'password': device_password(session.access_code),
                     'expires_at': session.expires_at,
                     'duration_display': session.plan.duration_display,
                     'data_remaining_mb': session.data_remaining_mb,
@@ -1261,6 +1263,7 @@ class HotspotPurchaseStatusView(APIView):
                         'status': 'success',
                         'message': 'Payment received! You are now connected.',
                         'access_code': session.access_code,
+                        'password': device_password(session.access_code),
                         'expires_at': session.expires_at,
                         'duration_display': session.plan.duration_display,
                         'data_remaining_mb': session.data_remaining_mb,
@@ -1338,7 +1341,7 @@ class HotspotVoucherRedeemView(APIView):
                     'message': f'Voucher already redeemed! You are connected with {existing_session.plan.name} plan.',
                     'access_code': existing_session.access_code,
                     'username': existing_session.access_code,
-                    'password': existing_session.access_code,
+                    'password': device_password(existing_session.access_code),
                     'expires_at': existing_session.expires_at,
                     'plan_name': existing_session.plan.name,
                     'remaining_voucher_value': None,
@@ -1465,7 +1468,7 @@ class HotspotVoucherRedeemView(APIView):
                     from apps.billing.services.hotspot_radius_service import HotspotRadiusService
                     ok = HotspotRadiusService().create_hotspot_credentials(
                         username=friendly_username,
-                        password=friendly_username,
+                        password=device_password(friendly_username),
                         router=session.router,
                         plan=session.plan,
                         expires_at=session.expires_at,
@@ -1499,7 +1502,7 @@ class HotspotVoucherRedeemView(APIView):
                     'message': f'Voucher redeemed! You are connected with {plan.name} plan.',
                     'access_code': friendly_username,
                     'username': friendly_username,
-                    'password': friendly_username,
+                    'password': device_password(friendly_username),
                     'expires_at': session.expires_at,
                     'plan_name': plan.name,
                     'remaining_voucher_value': str(voucher.remaining_value) if voucher.remaining_value is not None else None,
@@ -1685,7 +1688,7 @@ class HotspotPhoneReconnectView(APIView):
                                 from apps.billing.services.hotspot_radius_service import HotspotRadiusService
                                 HotspotRadiusService().create_hotspot_credentials(
                                     username=access_code,
-                                    password=access_code,
+                                    password=device_password(access_code),
                                     router=router,
                                     plan=plan,
                                     expires_at=base_session.expires_at,
@@ -1719,7 +1722,7 @@ class HotspotPhoneReconnectView(APIView):
                                 'remaining_minutes': remaining_minutes,
                                 'plan_name': plan.name,
                                 'device_slot': 'existing',
-                                'credentials': {'username': access_code, 'password': access_code},
+                                'credentials': {'username': access_code, 'password': device_password(access_code)},
                             })
 
                         is_same_device = (
@@ -1743,7 +1746,7 @@ class HotspotPhoneReconnectView(APIView):
                             from apps.billing.services.hotspot_radius_service import HotspotRadiusService
                             HotspotRadiusService().create_hotspot_credentials(
                                 username=access_code,
-                                password=access_code,
+                                password=device_password(access_code),
                                 router=router,
                                 plan=plan,
                                 expires_at=direct_session.expires_at,
@@ -1771,7 +1774,7 @@ class HotspotPhoneReconnectView(APIView):
                             'remaining_minutes': remaining_minutes,
                             'plan_name': plan.name,
                             'device_slot': 'existing',
-                            'credentials': {'username': access_code, 'password': access_code},
+                            'credentials': {'username': access_code, 'password': device_password(access_code)},
                         })
 
             if not client:
@@ -1828,7 +1831,7 @@ class HotspotPhoneReconnectView(APIView):
                             from apps.billing.services.hotspot_radius_service import HotspotRadiusService
                             HotspotRadiusService().create_hotspot_credentials(
                                 username=paid_session.access_code,
-                                password=paid_session.access_code,
+                                password=device_password(paid_session.access_code),
                                 router=paid_session.router,
                                 plan=paid_session.plan,
                                 expires_at=paid_session.expires_at,
@@ -1883,7 +1886,7 @@ class HotspotPhoneReconnectView(APIView):
                         from apps.billing.services.hotspot_radius_service import HotspotRadiusService
                         HotspotRadiusService().create_hotspot_credentials(
                             username=access_code,
-                            password=access_code,
+                            password=device_password(access_code),
                             router=router,
                             plan=plan,
                             expires_at=base_session.expires_at,
@@ -1916,7 +1919,7 @@ class HotspotPhoneReconnectView(APIView):
                         'remaining_minutes': remaining_minutes,
                         'plan_name': plan.name,
                         'device_slot': 'existing',
-                        'credentials': {'username': access_code, 'password': access_code},
+                        'credentials': {'username': access_code, 'password': device_password(access_code)},
                     })
 
                 existing_session_for_mac = active_sessions.filter(
@@ -1931,7 +1934,7 @@ class HotspotPhoneReconnectView(APIView):
                         from apps.billing.services.hotspot_radius_service import HotspotRadiusService
                         HotspotRadiusService().create_hotspot_credentials(
                             username=access_code,
-                            password=access_code,
+                            password=device_password(access_code),
                             router=router,
                             plan=plan,
                             expires_at=existing_session_for_mac.expires_at,
@@ -1965,7 +1968,7 @@ class HotspotPhoneReconnectView(APIView):
                         'remaining_minutes': remaining_minutes,
                         'plan_name': plan.name,
                         'device_slot': 'existing',
-                        'credentials': {'username': access_code, 'password': access_code},
+                        'credentials': {'username': access_code, 'password': device_password(access_code)},
                     })
 
                 occupied_slots = active_sessions.values('access_code').distinct().count()
@@ -1994,7 +1997,7 @@ class HotspotPhoneReconnectView(APIView):
                             from apps.billing.services.hotspot_radius_service import HotspotRadiusService
                             HotspotRadiusService().create_hotspot_credentials(
                                 username=access_code,
-                                password=access_code,
+                                password=device_password(access_code),
                                 router=router,
                                 plan=plan,
                                 expires_at=oldest_stale.expires_at,
@@ -2029,7 +2032,7 @@ class HotspotPhoneReconnectView(APIView):
                             'remaining_minutes': remaining_minutes,
                             'plan_name': plan.name,
                             'device_slot': 'existing',
-                            'credentials': {'username': access_code, 'password': access_code},
+                            'credentials': {'username': access_code, 'password': device_password(access_code)},
                         })
 
                     return Response(
@@ -2086,7 +2089,7 @@ class HotspotPhoneReconnectView(APIView):
                     from apps.billing.services.hotspot_radius_service import HotspotRadiusService
                     HotspotRadiusService().create_hotspot_credentials(
                         username=new_access_code,
-                        password=new_access_code,
+                        password=device_password(new_access_code),
                         router=router,
                         plan=plan,
                         expires_at=base_session.expires_at,
@@ -2119,7 +2122,7 @@ class HotspotPhoneReconnectView(APIView):
                     'plan_name': plan.name,
                     'device_slot': device_slot,
                     'device_limit': plan_device_limit,
-                    'credentials': {'username': new_access_code, 'password': new_access_code},
+                    'credentials': {'username': new_access_code, 'password': device_password(new_access_code)},
                 })
 
             finally:
@@ -2415,7 +2418,7 @@ class HotspotFreeTrialView(APIView):
                 from apps.billing.services.hotspot_radius_service import HotspotRadiusService
                 HotspotRadiusService().create_hotspot_credentials(
                     username=access_code,
-                    password=access_code,
+                    password=device_password(access_code),
                     router=router,
                     plan=plan,
                     expires_at=session.expires_at,
@@ -2430,6 +2433,7 @@ class HotspotFreeTrialView(APIView):
             return Response({
                 'status': 'success',
                 'access_code': access_code,
+                'password': device_password(access_code),
                 'expires_at': session.expires_at,
                 'duration_display': plan.duration_display,
                 'plan_name': plan.name,
