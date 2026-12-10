@@ -33,7 +33,7 @@ def names(user):
 class ToolRbacTests(SimpleTestCase):
     def test_admin_gets_every_tool(self):
         self.assertEqual(names(make_user("admin")), set(base.all_tools()))
-        self.assertEqual(len(base.all_tools()), 11)
+        self.assertEqual(len(base.all_tools()), 16)
 
     def test_customer_gets_nothing(self):
         self.assertEqual(names(make_user("customer")), set())

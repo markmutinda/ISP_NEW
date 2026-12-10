@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import timedelta
 from decimal import Decimal
 
-from django.db.models import Count, DecimalField, OuterRef, Q, Subquery, Sum
+from django.db.models import Count, DecimalField, Max, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
@@ -288,4 +288,174 @@ def sms_summary(days: int = 30) -> dict:
         "wallet_units": float(wallet.sms_units) if wallet else None,
         "wallet_configured": wallet is not None,
         **{k: v or 0 for k, v in counts.items()},
+    }
+
+
+# --------------------------------------------------------------------------- performance & advice
+# These feed the "which subscriber performs best", "how is my hotspot doing"
+# and "how can I run this better" questions. Rows identify people only by
+# customer code (PPPoE) or a masked phone (hotspot), never names or numbers.
+
+HOTSPOT_SOLD = ("paid", "active", "expired")
+
+
+def _mask(phone) -> str:
+    from apps.ai_assistant.redaction import mask_phone
+
+    return mask_phone(phone)
+
+
+def top_subscribers(days: int = 90, service: str = "all", limit: int = MAX_ROWS) -> dict:
+    """Highest-paying subscribers in the window: PPPoE by customer, hotspot by buyer phone."""
+    m = _models()
+    days = max(7, min(int(days), 365))
+    limit = max(1, min(int(limit), MAX_ROWS))
+    since = timezone.now() - timedelta(days=days)
+    out: dict = {"period_days": days, "pppoe": [], "hotspot": []}
+
+    if service in ("all", "pppoe"):
+        paid = m["Payment"].objects.filter(status="COMPLETED", payment_date__gte=since, customer__isnull=False).exclude(service_type="HOTSPOT")
+        total = paid.aggregate(a=Sum("amount"))["a"]
+        rows = list(
+            paid.values("customer_id", "customer__customer_code")
+            .annotate(total=Sum("amount"), payments=Count("pk"), last=Max("payment_date"))
+            .order_by("-total")[:limit]
+        )
+        plans: dict = {}
+        ids = [r["customer_id"] for r in rows]
+        for cid, plan in (
+            m["ServiceConnection"].objects.filter(customer_id__in=ids, status="ACTIVE", plan__isnull=False)
+            .order_by("customer_id", "-created_at").values_list("customer_id", "plan__name") if ids else ()
+        ):
+            plans.setdefault(cid, plan)  # newest active connection wins
+        top_sum = sum(_money(r["total"]) for r in rows)
+        out["pppoe"] = [
+            {
+                "rank": i + 1,
+                "customer_code": r["customer__customer_code"],
+                "total_paid": _money(r["total"]),
+                "payments": r["payments"],
+                "last_payment": r["last"].date().isoformat() if r["last"] else None,
+                "current_plan": plans.get(r["customer_id"]),
+            }
+            for i, r in enumerate(rows)
+        ]
+        out["pppoe_revenue_total"] = _money(total)
+        out["pppoe_top_share_pct"] = round(100 * top_sum / _money(total), 1) if total else None
+
+    if service in ("all", "hotspot"):
+        sold = m["HotspotSession"].objects.filter(status__in=HOTSPOT_SOLD, created_at__gte=since).exclude(phone_number="")
+        total = sold.aggregate(a=Sum("amount"))["a"]
+        rows = list(
+            sold.values("phone_number")
+            .annotate(total=Sum("amount"), purchases=Count("pk"), last=Max("created_at"))
+            .order_by("-total")[:limit]
+        )
+        top_sum = sum(_money(r["total"]) for r in rows)
+        out["hotspot"] = [
+            {
+                "rank": i + 1,
+                "buyer": _mask(r["phone_number"]),
+                "total_spent": _money(r["total"]),
+                "purchases": r["purchases"],
+                "last_purchase": r["last"].date().isoformat() if r["last"] else None,
+            }
+            for i, r in enumerate(rows)
+        ]
+        out["hotspot_revenue_total"] = _money(total)
+        out["hotspot_top_share_pct"] = round(100 * top_sum / _money(total), 1) if total else None
+    return out
+
+
+def hotspot_performance(days: int = 30) -> dict:
+    """Hotspot sales by plan, by hour of day and weekday, and how many buyers come back."""
+    from django.db.models.functions import ExtractHour, ExtractIsoWeekDay
+
+    m = _models()
+    days = max(1, min(int(days), 90))
+    sold = m["HotspotSession"].objects.filter(status__in=HOTSPOT_SOLD, created_at__gte=timezone.now() - timedelta(days=days))
+    totals = sold.aggregate(sales=Count("pk"), revenue=Sum("amount"), buyers=Count("phone_number", distinct=True))
+    by_plan = list(
+        sold.values("plan__name", "plan__price")
+        .annotate(sales=Count("pk"), revenue=Sum("amount"), buyers=Count("phone_number", distinct=True))
+        .order_by("-revenue")[:15]
+    )
+    tz = timezone.get_current_timezone()
+    by_hour = {r["h"]: r["n"] for r in sold.annotate(h=ExtractHour("created_at", tzinfo=tz)).values("h").annotate(n=Count("pk"))}
+    by_wd = {r["d"]: r["n"] for r in sold.annotate(d=ExtractIsoWeekDay("created_at", tzinfo=tz)).values("d").annotate(n=Count("pk"))}
+    repeat = (
+        sold.exclude(phone_number="").values("phone_number").annotate(n=Count("pk")).filter(n__gt=1).count()
+    )
+    buyers = totals["buyers"] or 0
+    peak = sorted(by_hour.items(), key=lambda kv: -kv[1])[:3]
+    days_names = {1: "Mon", 2: "Tue", 3: "Wed", 4: "Thu", 5: "Fri", 6: "Sat", 7: "Sun"}
+    return {
+        "period_days": days,
+        "sales": totals["sales"] or 0,
+        "revenue": _money(totals["revenue"]),
+        "unique_buyers": buyers,
+        "repeat_buyers": repeat,
+        "repeat_buyer_pct": round(100 * repeat / buyers, 1) if buyers else None,
+        "avg_sale": round(_money(totals["revenue"]) / totals["sales"], 2) if totals["sales"] else None,
+        "by_plan": [
+            {"plan": r["plan__name"], "price": _money(r["plan__price"]), "sales": r["sales"], "revenue": _money(r["revenue"]),
+             "buyers": r["buyers"]} for r in by_plan
+        ],
+        "peak_hours": [{"hour": f"{h:02d}:00", "sales": n} for h, n in peak],
+        "by_weekday": [{"day": days_names[d], "sales": by_wd.get(d, 0)} for d in range(1, 8)],
+        "idle_plans": idle_hotspot_plans(min(days, 30)),
+    }
+
+
+def retention_summary(days: int = 30) -> dict:
+    """PPPoE renewals vs lapses. A renewal moves the expiry date forward, so a
+    subscriber still expired is one who has not renewed."""
+    m = _models()
+    days = max(7, min(int(days), 90))
+    now = timezone.now()
+    since = now - timedelta(days=days)
+    creds = _pppoe_creds(m)
+    lapsed = expired_recently(days)
+    dormant = creds.filter(expiration_date__lte=since).count()
+    renewed = (
+        m["Payment"].objects.filter(status="COMPLETED", payment_date__gte=since, customer__isnull=False, service_type="PPPOE")
+        .values("customer_id").distinct().count()
+    )
+    from apps.customers.models import Customer
+
+    new_customers = Customer.objects.filter(created_at__gte=since).count()
+    base = renewed + lapsed["count"]
+    return {
+        "period_days": days,
+        "renewed_customers": renewed,
+        "lapsed_not_renewed": lapsed["count"],
+        "lapsed_revenue_potential": lapsed["revenue_potential"],
+        "renewal_rate_pct": round(100 * renewed / base, 1) if base else None,
+        "dormant_over_period": dormant,
+        "new_customers": new_customers,
+        "expiring_next_7d": expiring_subscribers(7, with_rows=False)["count"],
+        "note": "renewal_rate_pct is approximate: customers who paid for PPPoE in the period vs those whose service lapsed and is still expired.",
+    }
+
+
+def payment_health(days: int = 7) -> dict:
+    """Failure rate vs the week before and the most common gateway failure causes."""
+    m = _models()
+    days = max(1, min(int(days), 30))
+    start = timezone.now() - timedelta(days=days)
+    rate = failure_rate(start, baseline_days=days)
+    causes = list(
+        m["Payment"].objects.filter(status="FAILED", payment_date__gte=start)
+        .values("tuma_result_code").annotate(n=Count("pk")).order_by("-n")[:6]
+    )
+    pending_stuck = m["Payment"].objects.filter(status="PENDING", payment_date__lt=timezone.now() - timedelta(minutes=30),
+                                                payment_date__gte=start).count()
+    return {
+        "period_days": days,
+        "failed": rate["today_failed"],
+        "attempts": rate["today_attempts"],
+        "failure_rate_pct": rate["today_rate_pct"],
+        "previous_failure_rate_pct": rate["baseline_rate_pct"],
+        "stuck_pending_over_30min": pending_stuck,
+        "top_failure_codes": [{"code": r["tuma_result_code"], "count": r["n"]} for r in causes],
     }

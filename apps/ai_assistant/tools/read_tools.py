@@ -232,3 +232,171 @@ register(Tool(
     rbac_path="/admin", handler=_docs,
     output_allowlist=frozenset({"results", "note"}), row_limit=3,
 ))
+
+
+# ----------------------------------------------------------------------------- performance & advice
+def _top(ctx: ToolContext, args: dict) -> dict:
+    service = str(args.get("service", "all")).lower()
+    if service not in ("all", "pppoe", "hotspot"):
+        service = "all"
+    return queries.top_subscribers(days=_int(args, "days", 90, 7, 365), service=service, limit=_int(args, "limit", 10, 1, 10))
+
+
+register(Tool(
+    name="get_top_subscribers", label="Top subscribers",
+    description=("Rank the best-performing (highest-paying) subscribers over the last N days. PPPoE subscribers are ranked by "
+                 "completed payments (customer code, total paid, number of payments, last payment, current plan); hotspot buyers "
+                 "by total spend (masked phone, purchases, last purchase). Also returns each group's revenue total and the share "
+                 "the top group contributes. Use for 'best/top/most valuable/loyal subscriber' questions."),
+    parameters={"type": "object", "properties": {
+        "days": {"type": "integer", "description": "Look-back window in days, 7-365 (default 90)"},
+        "service": {"type": "string", "enum": ["all", "pppoe", "hotspot"], "description": "Which service to rank (default all)"},
+        "limit": {"type": "integer", "description": "How many to return per service, 1-10 (default 10)"},
+    }},
+    rbac_path="/admin/payments", handler=_top,
+    output_allowlist=frozenset({"period_days", "pppoe", "hotspot", "pppoe_revenue_total", "pppoe_top_share_pct",
+                                "hotspot_revenue_total", "hotspot_top_share_pct"}),
+    row_limit=10,
+))
+
+
+register(Tool(
+    name="get_hotspot_performance", label="Hotspot performance",
+    description=("Hotspot sales for the last N days: sales, revenue, unique and repeat buyers, average sale, revenue and buyers "
+                 "per plan, the three busiest hours, sales per weekday, and plans with no sales (idle plans). Use for pricing, "
+                 "plan mix and peak-time questions."),
+    parameters=_days_param("Period in days, 1-90", 30), rbac_path="/admin/analytics",
+    handler=lambda ctx, args: queries.hotspot_performance(_int(args, "days", 30, 1, 90)),
+    output_allowlist=frozenset({"period_days", "sales", "revenue", "unique_buyers", "repeat_buyers", "repeat_buyer_pct",
+                                "avg_sale", "by_plan", "peak_hours", "by_weekday", "idle_plans"}),
+    row_limit=15,
+))
+
+
+register(Tool(
+    name="get_retention_summary", label="Retention",
+    description=("PPPoE retention for the last N days: customers who renewed, customers whose service lapsed and who have not "
+                 "renewed (with the monthly revenue they represent), an approximate renewal rate, long-dormant subscribers, new "
+                 "customers, and how many expire in the next 7 days. Use for churn, renewal and win-back questions."),
+    parameters=_days_param("Period in days, 7-90", 30), rbac_path="/admin/users",
+    handler=lambda ctx, args: queries.retention_summary(_int(args, "days", 30, 7, 90)),
+    output_allowlist=frozenset({"period_days", "renewed_customers", "lapsed_not_renewed", "lapsed_revenue_potential",
+                                "renewal_rate_pct", "dormant_over_period", "new_customers", "expiring_next_7d", "note"}),
+    row_limit=5,
+))
+
+
+def _payment_health(ctx: ToolContext, args: dict) -> dict:
+    data = queries.payment_health(_int(args, "days", 7, 1, 30))
+    data["top_failure_codes"] = [
+        {**c, "plain_language_cause": _FAILURE_HINTS.get(c["code"], "") if c["code"] is not None else "No gateway code recorded"}
+        for c in data["top_failure_codes"]
+    ]
+    return data
+
+
+register(Tool(
+    name="get_payment_health", label="Payment health",
+    description=("M-Pesa payment health for the last N days: failure rate compared with the period before, payments stuck in "
+                 "pending for over 30 minutes, and the most common failure causes in plain language."),
+    parameters=_days_param("Period in days, 1-30", 7), rbac_path="/admin/payments", handler=_payment_health,
+    output_allowlist=frozenset({"period_days", "failed", "attempts", "failure_rate_pct", "previous_failure_rate_pct",
+                                "stuck_pending_over_30min", "top_failure_codes"}),
+    row_limit=6,
+))
+
+
+def _snapshot(ctx: ToolContext, args: dict) -> dict:
+    """One call that gives the assistant the whole picture for advice. Each
+    section is included only when the user's role may see that page."""
+    from apps.ai_assistant import rbac
+
+    def can(path: str) -> bool:
+        return rbac.has_rbac(ctx.user, path, "view")
+
+    out: dict = {"today": timezone.localdate().isoformat(), "currency": ctx.currency, "sections_hidden_for_role": []}
+
+    def section(key: str, path: str, fn):
+        if not can(path):
+            out["sections_hidden_for_role"].append(key)
+            return
+        try:
+            out[key] = fn()
+        except Exception:  # one broken section must not hide the rest
+            out[key] = {"error": "unavailable"}
+
+    def subscribers():
+        c = queries.subscriber_counts()
+        exp = queries.expiring_subscribers(7, with_rows=False)
+        lapsed = queries.expired_recently(30)
+        return {"pppoe": c["pppoe"], "hotspot_active_sessions": c["hotspot"]["active_sessions"],
+                "top_pppoe_plans": c["pppoe_by_plan"][:5],
+                "expiring_7d": exp["count"], "expiring_revenue_at_risk": exp["revenue_at_risk"],
+                "lapsed_30d_not_renewed": lapsed["count"], "lapsed_revenue_potential": lapsed["revenue_potential"]}
+
+    def revenue():
+        t30 = queries.revenue_trend(30)
+        t7 = queries.revenue_trend(7)
+        active = queries.subscriber_counts()["pppoe"]["active"]
+        pppoe_30 = _money_sum_pppoe(30)
+        return {"last_30d": t30["current"], "previous_30d": t30["previous"], "change_30d_pct": t30["change_pct"],
+                "last_7d": t7["current"], "change_7d_pct": t7["change_pct"],
+                "pppoe_revenue_30d": pppoe_30,
+                "pppoe_arpu_30d": round(pppoe_30 / active, 2) if active else None}
+
+    def payments():
+        h = queries.payment_health(7)
+        return {k: h[k] for k in ("failure_rate_pct", "previous_failure_rate_pct", "attempts", "stuck_pending_over_30min")}
+
+    def hotspot():
+        h = queries.hotspot_performance(30)
+        return {k: h[k] for k in ("sales", "revenue", "unique_buyers", "repeat_buyer_pct", "avg_sale", "peak_hours")} | {
+            "best_plan": h["by_plan"][0] if h["by_plan"] else None, "idle_plans": h["idle_plans"]["count"]}
+
+    def network():
+        r = queries.router_status()
+        offline = [x for x in r["rows"] if x["status"] == "offline"]
+        return {"routers_total": r["total"], "routers_offline": len(offline),
+                "offline_names": [x["name"] for x in offline][:5]}
+
+    def support():
+        t = queries.ticket_summary()
+        return {"open_tickets": t["open_total"], "by_priority": t["by_priority"]}
+
+    def sms():
+        s = queries.sms_summary(30)
+        return {k: s[k] for k in ("wallet_units", "wallet_configured", "sent", "failed")}
+
+    section("subscribers", "/admin/users", subscribers)
+    section("revenue", "/admin/payments", revenue)
+    section("payments", "/admin/payments", payments)
+    section("hotspot", "/admin/analytics", hotspot)
+    section("network", "/admin/routers", network)
+    section("support", "/admin/tickets", support)
+    section("sms", "/admin/sms", sms)
+    return out
+
+
+def _money_sum_pppoe(days: int) -> float:
+    from datetime import timedelta
+
+    from django.db.models import Sum
+
+    from apps.billing.models.payment_models import Payment
+
+    a = Payment.objects.filter(status="COMPLETED", service_type="PPPOE",
+                               payment_date__gte=timezone.now() - timedelta(days=days)).aggregate(a=Sum("amount"))["a"]
+    return float(a or 0)
+
+
+register(Tool(
+    name="get_business_snapshot", label="Business health",
+    description=("A one-call health check of the whole ISP for advice and 'how am I doing / how can I improve' questions: "
+                 "subscribers, expiring and lapsed customers, revenue trend and PPPoE ARPU, payment failure rate, hotspot sales "
+                 "and repeat buyers, routers offline, open tickets and SMS balance. Sections the user's role may not see are "
+                 "listed in sections_hidden_for_role."),
+    parameters=_NO_PARAMS, rbac_path="/admin", handler=_snapshot,
+    output_allowlist=frozenset({"today", "currency", "sections_hidden_for_role", "subscribers", "revenue", "payments",
+                                "hotspot", "network", "support", "sms"}),
+    row_limit=10,
+))

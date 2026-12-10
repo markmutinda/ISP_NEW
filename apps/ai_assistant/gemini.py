@@ -72,7 +72,7 @@ class GeminiClient:
         system: str,
         contents: list[dict],
         tool_declarations: list[dict] | None = None,
-        max_output_tokens: int = 1024,
+        max_output_tokens: int = 2048,
         temperature: float = 0.2,
     ) -> GeminiResponse:
         key = get_api_key()

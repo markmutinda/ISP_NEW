@@ -28,7 +28,11 @@ logger = logging.getLogger(__name__)
 
 NOTICE = "Answers use your own Netily data. Phone numbers are masked and secrets are never shared with the AI."
 SUGGESTIONS = [
+    ("get_business_snapshot", "How is my business doing, and what should I focus on?"),
+    ("get_top_subscribers", "Who are my best subscribers?"),
     ("get_expiring_subscribers", "How many subscribers expire this week?"),
+    ("get_hotspot_performance", "Which hotspot plans sell best, and when?"),
+    ("get_retention_summary", "How many subscribers did not renew this month?"),
     ("get_router_status", "Which routers are offline?"),
     ("get_payment_summary", "How did payments do this month?"),
     ("get_ticket_summary", "How many support tickets are open?"),
@@ -91,7 +95,7 @@ class StatusView(AIBaseView):
         ctx = build_context(request)
         tools = tools_for_user(request.user) if avail.enabled else []
         names = {t.name for t in tools}
-        suggestions = [text for tool, text in SUGGESTIONS if tool in names][:3] or ["What can you help me with?"]
+        suggestions = [text for tool, text in SUGGESTIONS if tool in names][:4] or ["What can you help me with?"]
         return Response({
             "enabled": avail.enabled,
             "reason": avail.reason,
