@@ -4,7 +4,7 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import Count, DateField, F, Sum
+from django.db.models import Count, DateField, F, Max, Q, Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.db.models.functions import Coalesce, TruncDate, TruncMonth
@@ -17,6 +17,7 @@ from apps.core.permissions import IsAdminOrStaff
 from apps.customers.models import Customer, ServiceConnection
 from apps.billing.models.payment_models import Payment
 from apps.billing.models.subscription_models import Subscription
+from apps.billing.models.hotspot_models import HotspotClient, HotspotSession
 from apps.radius.models import CustomerRadiusCredentials
 from apps.messaging.models import SMSMessage
 from apps.messaging.services.gateway_dispatcher import GatewayDispatcher
@@ -311,6 +312,68 @@ def dataset(request):
         })
     return Response({'members':members,'chase':chase,'campaigns':campaigns,'playbooks':playbooks,'activity':activity,'periodStats':period_stats,
                      'staff':[{'id':str(u.pk),'name':u.get_full_name() or u.phone_number} for u in get_user_model().objects.filter(is_active=True,role__in=['admin','staff','technician','accountant','support']).only('id','first_name','last_name','phone_number')[:100]]})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated, IsAdminOrStaff])
+def hotspot_dataset(request):
+    """Return a bounded, tenant-local overview of hotspot customer activity."""
+    now = timezone.now()
+    successful = Q(sessions__status__in=('paid', 'active', 'expired'))
+    clients = (
+        HotspotClient.objects
+        .annotate(
+            paid_sessions=Count('sessions', filter=successful, distinct=True),
+            active_sessions=Count('sessions', filter=Q(sessions__status='active', sessions__expires_at__gt=now), distinct=True),
+            total_spend=Sum('sessions__amount', filter=successful),
+            last_purchase=Max('sessions__created_at', filter=successful),
+            latest_expiry=Max('sessions__expires_at', filter=successful),
+        )
+        .filter(paid_sessions__gt=0)
+        .order_by('-last_seen_at', '-pk')
+    )
+    search = request.query_params.get('q', '').strip()[:100]
+    if search:
+        clients = clients.filter(
+            Q(canonical_phone__icontains=search)
+            | Q(email__icontains=search)
+            | Q(canonical_username__icontains=search)
+        )
+    total = clients.count()
+    all_customers = HotspotClient.objects.filter(sessions__status__in=('paid', 'active', 'expired')).distinct().count()
+    active_customers = HotspotClient.objects.filter(
+        sessions__status='active', sessions__expires_at__gt=now,
+    ).distinct().count()
+    recent_customers = HotspotClient.objects.filter(
+        sessions__status__in=('paid', 'active', 'expired'),
+        sessions__created_at__gte=now - timedelta(days=30),
+    ).distinct().count()
+    revenue = HotspotSession.objects.filter(status__in=('paid', 'active', 'expired')).aggregate(total=Sum('amount'))['total']
+    try:
+        page = max(int(request.query_params.get('page', 1)), 1)
+        page_size = min(max(int(request.query_params.get('limit', 100)), 1), 200)
+    except (TypeError, ValueError):
+        return Response({'detail': 'page and limit must be integers.'}, status=400)
+    page = min(page, max(1, (total + page_size - 1) // page_size))
+    rows = clients[(page - 1) * page_size:page * page_size]
+    results = [{
+        'id': str(client.pk),
+        'name': client.canonical_phone or client.email or client.canonical_username or 'Anonymous hotspot user',
+        'phone': client.canonical_phone or '',
+        'email': client.email or '',
+        'username': client.canonical_username or '',
+        'sessions': client.paid_sessions,
+        'activeSessions': client.active_sessions,
+        'spend': float(client.total_spend or 0),
+        'lastSeen': client.last_seen_at.isoformat() if client.last_seen_at else None,
+        'lastPurchase': client.last_purchase.isoformat() if client.last_purchase else None,
+        'latestExpiry': client.latest_expiry.isoformat() if client.latest_expiry else None,
+    } for client in rows]
+    return Response({
+        'summary': {'customers': all_customers, 'activeCustomers': active_customers,
+                    'purchases30d': recent_customers, 'revenue': float(revenue or 0)},
+        'results': results, 'page': page, 'pageSize': page_size, 'total': total,
+    })
 
 
 @api_view(['POST'])
