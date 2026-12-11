@@ -325,7 +325,7 @@ def hotspot_dataset(request):
         .annotate(
             paid_sessions=Count('sessions', filter=successful, distinct=True),
             active_sessions=Count('sessions', filter=Q(sessions__status='active', sessions__expires_at__gt=now), distinct=True),
-            total_spend=Sum('sessions__amount', filter=successful),
+            hotspot_spend=Sum('sessions__amount', filter=successful),
             last_purchase=Max('sessions__created_at', filter=successful),
             latest_expiry=Max('sessions__expires_at', filter=successful),
         )
@@ -364,7 +364,7 @@ def hotspot_dataset(request):
         'username': client.canonical_username or '',
         'sessions': client.paid_sessions,
         'activeSessions': client.active_sessions,
-        'spend': float(client.total_spend or 0),
+        'spend': float(client.hotspot_spend or 0),
         'lastSeen': client.last_seen_at.isoformat() if client.last_seen_at else None,
         'lastPurchase': client.last_purchase.isoformat() if client.last_purchase else None,
         'latestExpiry': client.latest_expiry.isoformat() if client.latest_expiry else None,
