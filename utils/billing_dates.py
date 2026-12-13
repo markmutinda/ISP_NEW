@@ -21,15 +21,13 @@ def add_calendar_months(dt, months=1, anchor_day=None):
 
 def calendar_month_expiration(start_time=None, anchor_day=None):
     """
-    One calendar month from start_time, pinned to anchor_day, end-of-day
-    in LOCAL tenant time. Doing the day math in raw UTC pushed the visible
-    expiry date forward by a day for anyone paying in the evening
-    (23:59:59 UTC == 02:59:59 next day in Africa/Nairobi).
+    One calendar month from start_time, pinned to anchor_day, preserving the
+    local time of day. Doing the day math in raw UTC can shift the visible
+    expiry date for tenants whose local timezone differs from UTC.
     """
     now = start_time or timezone.now()
     local_now = timezone.localtime(now) if timezone.is_aware(now) else now
     expiry = add_calendar_months(local_now, months=1, anchor_day=anchor_day)
-    expiry = expiry.replace(hour=23, minute=59, second=59, microsecond=0)
     if timezone.is_naive(expiry):
         expiry = timezone.make_aware(expiry)
     return expiry
