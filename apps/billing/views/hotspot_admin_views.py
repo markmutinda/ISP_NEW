@@ -12,7 +12,7 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.views import APIView
 from django_filters.rest_framework import DjangoFilterBackend
 from django.shortcuts import get_object_or_404
-from django.db.models import Sum, Count, Q, Max
+from django.db.models import Sum, Count, Q, Max, Case, When, Value, F, IntegerField, DateTimeField
 from django.utils import timezone
 from datetime import timedelta
 
@@ -575,9 +575,14 @@ class ActiveSubscriptionsView(APIView):
                 "subscribed_at": cred.created_at.isoformat() if cred.created_at else None,
             })
 
-        # ── Hotspot subscriptions — ALL clients, any session status ──
-        # FIX: Use PostgreSQL DISTINCT ON to deduplicate clients at the DB level
-        # This avoids materializing every session row in Python memory.
+        # ── Hotspot subscriptions — one effective session per client ──
+        # A client can have multiple rows for the same access code: paid purchases,
+        # loyalty rewards, free trials, and extra-device slots. The newest row is
+        # not necessarily the entitlement that currently controls RADIUS access.
+        # Prefer a still-valid active/paid session. Within those, prefer a
+        # completed/charged purchase over a complimentary grant, then the furthest
+        # expiry. If none is valid, fall back to the newest row for history.
+        # Keep DISTINCT ON in PostgreSQL so we don't materialize all session rows.
         all_hotspot_sessions = (
             HotspotSession.objects
             .filter(
@@ -585,11 +590,47 @@ class ActiveSubscriptionsView(APIView):
                 hotspot_client__isnull=False,
             )
             .select_related('plan', 'router', 'hotspot_client')
-            .order_by('hotspot_client_id', '-activated_at')
+            .annotate(
+                _has_current_access=Case(
+                    When(
+                        status__in=('active', 'paid'),
+                        expires_at__gt=now,
+                        then=Value(1),
+                    ),
+                    default=Value(0),
+                    output_field=IntegerField(),
+                ),
+                _is_paid_access=Case(
+                    When(
+                        Q(status__in=('active', 'paid'), expires_at__gt=now)
+                        & (Q(payment__status='COMPLETED') | Q(amount__gt=0)),
+                        then=Value(1),
+                    ),
+                    default=Value(0),
+                    output_field=IntegerField(),
+                ),
+                _current_access_expiry=Case(
+                    When(
+                        status__in=('active', 'paid'),
+                        expires_at__gt=now,
+                        then=F('expires_at'),
+                    ),
+                    default=Value(None),
+                    output_field=DateTimeField(),
+                ),
+            )
+            .order_by(
+                'hotspot_client_id',
+                '-_has_current_access',
+                '-_is_paid_access',
+                '-_current_access_expiry',
+                '-activated_at',
+                '-created_at',
+            )
             .distinct('hotspot_client_id')  # PostgreSQL DISTINCT ON
         )
 
-        # We now have one session per client (the most recent one)
+        # We now have one effective session per client.
         # No Python de-dup loop needed!
         total_hotspot = all_hotspot_sessions.count()
         paginated_sessions = all_hotspot_sessions  # Return ALL, frontend handles pagination
