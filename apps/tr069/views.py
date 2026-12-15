@@ -44,7 +44,7 @@ class CPEDeviceViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = CPEDevice.objects.select_related('customer', 'service_connection').annotate(
             pending_commands=Count('task_logs', filter=Q(task_logs__status='queued'))
-        )
+        ).order_by('-last_inform_at', '-created_at', '-pk')
         search = self.request.query_params.get('search')
         if search:
             qs = qs.filter(
