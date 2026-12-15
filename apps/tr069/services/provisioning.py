@@ -136,6 +136,27 @@ def _finish_task(log, delivered, error=None):
     return log
 
 
+_OPTICAL_REFRESH = {
+    'tr098': ['InternetGatewayDevice.WANDevice.1.X_GponInterafceConfig'],
+    'tr181': ['Device.Optical.Interface.1'],
+}
+
+
+def _request_optical_refresh(device: CPEDevice):
+    """Request the optical branch once per 10 minutes; the next sync reads it."""
+    from django.core.cache import cache
+
+    objects = _OPTICAL_REFRESH.get(device.data_model or 'tr098')
+    if not objects or not device.genieacs_device_id:
+        return
+    if not cache.add(f'tr069:optical:{connection.schema_name}:{device.pk}', 1, timeout=600):
+        return
+    try:
+        GenieACSClient().refresh_object(device.genieacs_device_id, objects)
+    except Exception as exc:
+        logger.warning("Optical refresh failed for %s: %s", device.serial_number, exc)
+
+
 def _require_device_id(device: CPEDevice) -> str:
     if not device.genieacs_device_id:
         raise ProvisioningError("This device hasn't checked in yet.", code='not_seen')
@@ -222,6 +243,7 @@ def refresh_device(device: CPEDevice, user=None) -> CPETaskLog:
     device_id = _require_device_id(device)
     paths = _PATHS.get(device.data_model or 'tr181')
     objects = [paths['device_info'], paths['wifi_ssid_root'].rstrip('.'), paths['hosts_root'].rstrip('.')]
+    objects += _OPTICAL_REFRESH.get(device.data_model or 'tr181', [])
     log = _log_task(device, 'refresh', {}, user)
     try:
         delivered, _ = GenieACSClient().refresh_object(device_id, objects)
@@ -419,4 +441,5 @@ def sync_device_from_genieacs(device: CPEDevice) -> CPEDevice:
     device.save()
 
     device_credentials.sync_index_entry(device)
+    _request_optical_refresh(device)
     return device
