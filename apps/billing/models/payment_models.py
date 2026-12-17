@@ -30,7 +30,13 @@ class MpesaConfiguration(AuditMixin):
     # Core Paybill Details
     business_shortcode = models.CharField(
         max_length=20, 
-        help_text="The Paybill/Till Number (e.g., 123456)"
+        help_text="The customer-facing Paybill or Till number (e.g., 123456)"
+    )
+    store_shortcode = models.CharField(
+        max_length=20,
+        blank=True,
+        null=True,
+        help_text="Store/Head Office shortcode used for Buy Goods STK Push (Till configurations)",
     )
     shortcode_type = models.CharField(
         max_length=10,
@@ -159,6 +165,12 @@ class MpesaConfiguration(AuditMixin):
             raise ValidationError('Minimum amount cannot exceed maximum amount')
     
     def save(self, *args, **kwargs):
+        previous_shortcode = None
+        if self.pk:
+            previous_shortcode = MpesaConfiguration.objects.filter(pk=self.pk).values(
+                'business_shortcode', 'shortcode_type', 'schema_name'
+            ).first()
+
         if self.is_active:
             MpesaConfiguration.objects.filter(
                 schema_name=self.schema_name, 
@@ -177,6 +189,19 @@ class MpesaConfiguration(AuditMixin):
         
         self.full_clean()
         super().save(*args, **kwargs)
+
+        if previous_shortcode and (
+            previous_shortcode['business_shortcode'] != self.business_shortcode
+            or previous_shortcode['shortcode_type'] != self.shortcode_type
+        ):
+            from django_tenants.utils import schema_context, get_public_schema_name
+            from apps.core.models import MpesaShortcodeTenantMap
+            with schema_context(get_public_schema_name()):
+                MpesaShortcodeTenantMap.objects.filter(
+                    business_shortcode=previous_shortcode['business_shortcode'],
+                    shortcode_type=previous_shortcode['shortcode_type'],
+                    schema_name=previous_shortcode['schema_name'],
+                ).delete()
         
         # Sync the shortcode to the public-schema index
         self._sync_shortcode_tenant_map()

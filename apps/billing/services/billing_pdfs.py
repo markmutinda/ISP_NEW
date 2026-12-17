@@ -69,6 +69,8 @@ def _payment_lines(invoice):
         if mc is not None:
             if mc.shortcode_type == 'TILL':
                 lines.append(('M-Pesa Till (Buy Goods)', mc.business_shortcode))
+                if mc.store_shortcode:
+                    lines.append(('M-Pesa Store/Head Office', mc.store_shortcode))
             else:
                 lines.append(('M-Pesa Paybill', mc.business_shortcode))
                 if account:

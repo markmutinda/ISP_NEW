@@ -92,6 +92,7 @@ class MpesaConfigurationViewSet(viewsets.ModelViewSet):
         return Response({
             "id": config.id,
             "business_shortcode": config.business_shortcode,
+            "store_shortcode": config.store_shortcode,
             "shortcode_type": config.shortcode_type,
             "is_active": True,
         })

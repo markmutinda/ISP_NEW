@@ -32,7 +32,7 @@ class MpesaConfigurationSerializer(serializers.ModelSerializer):
     class Meta:
         model = MpesaConfiguration
         fields = [
-            'id', 'business_shortcode', 'shortcode_type', 'passkey', 
+            'id', 'business_shortcode', 'store_shortcode', 'shortcode_type', 'passkey',
             'consumer_key', 'consumer_secret', 'callback_url', 'timeout_url',
             'is_sandbox', 'is_active', 'is_default', 'test_mode',
             'last_validated_at', 'validation_status', 'validation_error',
@@ -61,8 +61,19 @@ class MpesaConfigurationSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Business shortcode must be 5-7 digits long")
         return value
 
+    def validate_store_shortcode(self, value):
+        if value and (not value.isdigit() or not 5 <= len(value) <= 7):
+            raise serializers.ValidationError("Store/Head Office shortcode must be 5-7 digits long")
+        return value
+
     def validate(self, data):
         """Cross-field validation"""
+        shortcode_type = data.get('shortcode_type', getattr(self.instance, 'shortcode_type', 'PAYBILL'))
+        store_shortcode = data.get('store_shortcode', getattr(self.instance, 'store_shortcode', ''))
+        if shortcode_type == 'TILL' and not store_shortcode:
+            raise serializers.ValidationError({
+                'store_shortcode': 'Store/Head Office shortcode is required for Till STK Push.'
+            })
         # If this is set as default, ensure it's also active
         if data.get('is_default') and not data.get('is_active', False):
             raise serializers.ValidationError(
