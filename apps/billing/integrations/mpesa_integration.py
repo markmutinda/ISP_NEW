@@ -235,6 +235,7 @@ class MpesaSTKPush:
             # Get business shortcode based on config type
             if hasattr(self.config, 'business_shortcode'):
                 business_shortcode = self.config.business_shortcode
+                shortcode_type = getattr(self.config, 'shortcode_type', 'PAYBILL')
                 
                 # 🧠 Fix: Convert underscores to hyphens to match valid live DNS subdomain format
                 # The C2B URL (/daraja/c2b-callback/) is for Paybill/Till transactions only.
@@ -245,8 +246,15 @@ class MpesaSTKPush:
                 is_sandbox = self.config.is_sandbox
             else:
                 business_shortcode = self.config.get('business_shortcode')
+                shortcode_type = self.config.get('shortcode_type', 'PAYBILL')
                 callback_url = self.config.get('callback_url')
                 is_sandbox = self.config.get('environment') == 'sandbox'
+
+            transaction_type = (
+                'CustomerBuyGoodsOnline'
+                if str(shortcode_type).upper() == 'TILL'
+                else 'CustomerPayBillOnline'
+            )
             
             # Prepare request
             timestamp = datetime.now().strftime('%Y%m%d%H%M%S')
@@ -257,7 +265,7 @@ class MpesaSTKPush:
                 "BusinessShortCode": business_shortcode,
                 "Password": password,
                 "Timestamp": timestamp,
-                "TransactionType": "CustomerPayBillOnline",
+                "TransactionType": transaction_type,
                 "Amount": str(int(amount)),  # M-Pesa expects integer amount
                 "PartyA": encrypted_phone,
                 "PartyB": business_shortcode,
