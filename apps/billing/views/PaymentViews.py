@@ -1042,16 +1042,17 @@ class PaymentViewSet(viewsets.ModelViewSet):
         
         # Get M-Pesa payment method
         from ..models.payment_models import InvoiceItemPayment
-        try:
-            payment_method = InvoiceItemPayment.objects.get(
-                method_type='MPESA_STK',
-                schema_name=connection.schema_name,
-                is_active=True
-            )
-        except InvoiceItemPayment.DoesNotExist:
+        payment_method = InvoiceItemPayment.objects.filter(
+            method_type__in=['MPESA_STK', 'MPESA_TILL'],
+            schema_name=connection.schema_name,
+            is_active=True,
+            mpesa_configuration__isnull=False,
+            mpesa_configuration__is_active=True,
+        ).select_related('mpesa_configuration').first()
+        if not payment_method:
             return Response({
                 'status': 'error', 
-                'message': 'M-Pesa STK payment method not configured for this company'
+                'message': 'M-Pesa STK/Till payment method not configured for this company'
             }, status=status.HTTP_400_BAD_REQUEST)
         
         # Check if payment method has M-Pesa configuration

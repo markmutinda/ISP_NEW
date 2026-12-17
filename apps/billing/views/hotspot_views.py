@@ -1868,7 +1868,17 @@ class HotspotPhoneReconnectView(APIView):
 
                 existing_mac_session = active_sessions.filter(mac_address=mac_address).first()
 
-                if plan_device_limit <= 1 and not existing_mac_session:
+                # A phone number can own multiple independently purchased
+                # sessions, each with its own access_code and MAC binding. Only
+                # treat a different MAC as a single-device MAC rotation when
+                # there is just one active subscription; otherwise this branch
+                # would overwrite the first device's RADIUS binding before the
+                # existing-session-for-this-MAC lookup below can find device 2.
+                if (
+                    plan_device_limit <= 1
+                    and not existing_mac_session
+                    and active_sessions.count() <= 1
+                ):
                     if is_data_exhausted(base_session):
                         return _data_exhausted_response()
                     base_session_updated = base_session
@@ -1936,7 +1946,7 @@ class HotspotPhoneReconnectView(APIView):
                             username=access_code,
                             password=device_password(access_code),
                             router=router,
-                            plan=plan,
+                            plan=existing_session_for_mac.plan,
                             expires_at=existing_session_for_mac.expires_at,
                             mac_address=mac_address,
                         )
