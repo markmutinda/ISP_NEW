@@ -7,6 +7,7 @@ from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
 from django.http import Http404
+from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
@@ -29,7 +30,11 @@ from .serializers import (
     ProductSerializer, ShopBannerSerializer, ShopSettingsSerializer,
 )
 from .services.orders import create_order, release_stock
-from .services.payments import apply_payment_result, initiate_mpesa_payment, mark_order_paid
+from .services.payments import (
+    apply_paystack_result, apply_payment_result, initiate_mpesa_payment,
+    initiate_paystack_payment, mark_order_paid,
+)
+from .services import paystack
 
 logger = logging.getLogger(__name__)
 CATALOG_TTL = 60
@@ -170,7 +175,11 @@ class CheckoutView(PublicAPIView):
         s.is_valid(raise_exception=True)
         data = s.validated_data
         order = create_order(data)  # raises ValidationError (400) on stock/option problems
-        ok, message = initiate_mpesa_payment(order, data["mpesa_msisdn"])
+        authorization_url = ""
+        if data["payment_method"] == Order.METHOD_CARD:
+            ok, message, authorization_url = initiate_paystack_payment(order)
+        else:
+            ok, message = initiate_mpesa_payment(order, data["mpesa_msisdn"])
         order.refresh_from_db(fields=["status", "payment_status"])
         return Response({
             "reference": order.reference,
@@ -180,7 +189,7 @@ class CheckoutView(PublicAPIView):
             "total": float(order.total),
             "currency": order.currency,
             "amount_kes": order.amount_kes,
-            "payment": {"initiated": ok, "message": message},
+            "payment": {"initiated": ok, "message": message, "authorization_url": authorization_url},
         }, status=status.HTTP_201_CREATED)
 
 
@@ -241,6 +250,51 @@ class PaymentCallbackView(PublicAPIView):
         except Exception:
             logger.exception("Shop callback processing failed checkout=%s", checkout_id)
         return Response({"ResultCode": 0, "ResultDesc": "Accepted"})
+
+
+class PaystackReturnView(PublicAPIView):
+    """Browser return is only a prompt to verify with Paystack's API."""
+
+    def get(self, request):
+        reference = str(request.query_params.get("reference") or "")
+        if reference:
+            try:
+                data = paystack.verify(reference)
+                valid_ref = data.get("reference") == reference
+                valid_status = data.get("status") == "success"
+                apply_paystack_result(
+                    reference, success=valid_ref and valid_status,
+                    amount=data.get("amount"), currency=data.get("currency", ""),
+                    desc=data.get("gateway_response") or data.get("status") or "Payment not completed.",
+                )
+            except paystack.PaystackError:
+                logger.exception("Paystack return verification failed reference=%s", reference)
+        return HttpResponseRedirect(f"{settings.FRONTEND_URL.rstrip('/')}/shop/checkout?payment=returned")
+
+
+class PaystackWebhookView(PublicAPIView):
+    """Verify Paystack's raw-body signature, then independently verify successful charges."""
+
+    def post(self, request):
+        if not paystack.valid_webhook_signature(request.body, request.headers):
+            return Response({"detail": "Invalid signature."}, status=status.HTTP_401_UNAUTHORIZED)
+        event = request.data if isinstance(request.data, dict) else {}
+        if event.get("event") == "charge.success":
+            supplied = event.get("data") or {}
+            reference = str(supplied.get("reference") or "")
+            if reference:
+                try:
+                    data = paystack.verify(reference)
+                    apply_paystack_result(
+                        reference,
+                        success=data.get("status") == "success" and data.get("reference") == reference,
+                        amount=data.get("amount"), currency=data.get("currency", ""),
+                        desc=data.get("gateway_response") or "Card payment was not completed.",
+                    )
+                except paystack.PaystackError:
+                    logger.exception("Paystack webhook verification failed reference=%s", reference)
+                    return Response({"detail": "Verification temporarily unavailable."}, status=503)
+        return Response({"status": "accepted"})
 
 
 # ───────────── Superadmin API ─────────────

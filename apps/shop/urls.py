@@ -23,5 +23,7 @@ urlpatterns = [
     path("orders/<str:reference>/", views.OrderStatusView.as_view()),
     path("orders/<str:reference>/pay/", views.OrderPayView.as_view()),
     path("webhooks/pay/<str:secret>/", views.PaymentCallbackView.as_view()),
+    path("webhooks/paystack/", views.PaystackWebhookView.as_view()),
+    path("webhooks/paystack/return/", views.PaystackReturnView.as_view()),
     path("", include(router.urls)),
 ]

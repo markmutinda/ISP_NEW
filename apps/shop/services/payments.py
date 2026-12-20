@@ -1,5 +1,6 @@
 import logging
 
+from django.conf import settings
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import F
@@ -7,6 +8,7 @@ from django.utils import timezone
 
 from ..models import Order
 from . import mpesa
+from . import paystack
 from .orders import release_stock, reserve_stock_best_effort  # noqa: F401
 
 logger = logging.getLogger(__name__)
@@ -101,4 +103,64 @@ def apply_payment_result(checkout_request_id, *, success, desc="", receipt="", a
         order.payment_status = Order.PAY_FAILED
         order.payment_failure_reason = (desc or "Payment was not completed.")[:255]
         order.save(update_fields=["payment_status", "payment_failure_reason", "updated_at"])
+    return order
+
+
+def initiate_paystack_payment(order):
+    """Initialize hosted card checkout; return (ok, message, authorization_url)."""
+    callback_url = getattr(settings, "SHOP_PAYSTACK_CALLBACK_URL", "")
+    if not callback_url:
+        callback_url = (
+            f"{settings.SHOP_PUBLIC_API_BASE.rstrip('/')}/api/v1/shop/webhooks/paystack/return/"
+        )
+    try:
+        data = paystack.initialize(order, callback_url)
+    except paystack.PaystackError as exc:
+        with transaction.atomic():
+            locked = Order.objects.select_for_update().get(pk=order.pk)
+            if locked.payment_status != Order.PAY_PAID:
+                locked.payment_status = Order.PAY_FAILED
+                locked.payment_failure_reason = str(exc)[:255]
+                release_stock(locked)
+                locked.save(update_fields=["payment_status", "payment_failure_reason", "stock_released", "updated_at"])
+        return False, str(exc), ""
+
+    Order.objects.filter(pk=order.pk).update(
+        paystack_reference=data["reference"], payment_status=Order.PAY_PENDING,
+        payment_failure_reason="", updated_at=timezone.now(),
+    )
+    return True, "Redirecting to secure card checkout.", data["authorization_url"]
+
+
+@transaction.atomic
+def apply_paystack_result(reference, *, success, amount=None, currency="", desc=""):
+    """Apply a verified Paystack transaction once, checking exact minor-unit amount and currency."""
+    order = Order.objects.select_for_update().filter(
+        paystack_reference=reference, payment_method=Order.METHOD_CARD,
+    ).first()
+    if not order:
+        return None
+    if order.payment_status == Order.PAY_PAID:
+        return order
+
+    expected = paystack.minor_units(order.total)
+    if success:
+        try:
+            received = int(amount)
+        except (TypeError, ValueError):
+            received = -1
+        if received != expected or str(currency).upper() != order.currency.upper():
+            logger.error("Paystack amount/currency mismatch order=%s expected=%s %s got=%s %s",
+                         order.reference, expected, order.currency, amount, currency)
+            order.payment_failure_reason = "Paystack amount or currency mismatch - flagged for review."
+            order.save(update_fields=["payment_failure_reason", "updated_at"])
+            return order
+        mark_order_paid(order)
+        pk = order.pk
+        transaction.on_commit(lambda: _queue_confirmation(pk))
+    else:
+        order.payment_status = Order.PAY_FAILED
+        order.payment_failure_reason = (desc or "Card payment was not completed.")[:255]
+        release_stock(order)
+        order.save(update_fields=["payment_status", "payment_failure_reason", "stock_released", "updated_at"])
     return order

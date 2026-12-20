@@ -127,7 +127,7 @@ class CheckoutSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         if attrs["payment_method"] == "card":
-            raise serializers.ValidationError({"payment_method": "Card payments are not available yet. Please use M-Pesa."})
+            return attrs
         msisdn = normalize_phone_number(attrs.get("mpesa_phone") or attrs["phone"])
         if not is_valid_phone_number(msisdn):
             raise serializers.ValidationError({"mpesa_phone": "Enter a valid Kenyan M-Pesa number, e.g. 0712345678."})

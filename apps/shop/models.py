@@ -222,6 +222,7 @@ class Order(models.Model):
     mpesa_phone = models.CharField(max_length=15, blank=True, default='')
     merchant_request_id = models.CharField(max_length=120, blank=True, default='')
     checkout_request_id = models.CharField(max_length=120, null=True, blank=True, unique=True)
+    paystack_reference = models.CharField(max_length=120, null=True, blank=True, unique=True)
     mpesa_receipt = models.CharField(max_length=30, blank=True, default='')
     payment_failure_reason = models.CharField(max_length=255, blank=True, default='')
     stk_attempts = models.PositiveSmallIntegerField(default=0)
