@@ -18,6 +18,7 @@ import string
 from datetime import timedelta
 from decimal import Decimal
 
+from django.core.cache import cache
 from django.db import connection, IntegrityError, transaction
 from django.db.models import F, Q
 from django.http import StreamingHttpResponse, HttpResponse
@@ -32,7 +33,7 @@ from rest_framework.views import APIView
 
 from django_tenants.utils import schema_context, get_public_schema_name
 
-from apps.billing.models.ad_models import HotspotAd, HotspotAdGrant, HotspotAdView
+from apps.billing.models.ad_models import HotspotAd, HotspotAdGrant, HotspotAdView, HotspotAdSlide
 from apps.core.permissions import HasRoleAccessPolicy, IsAdminOrStaff
 from apps.network.models.router_models import Router
 from apps.core.hotspot_lock import hotspot_subscription_guard
@@ -41,6 +42,19 @@ from apps.core.hotspot_lock import hotspot_subscription_guard
 # ─── Helpers ────────────────────────────────────────────────────────────────
 
 ZERO_MAC = '00:00:00:00:00:00'
+MAX_BANNER_SLIDES = 10
+
+
+def _mb(f) -> Decimal:
+    return Decimal(str(round(f.size / (1024 * 1024), 2)))
+
+
+def _safe_key(s: str) -> str:
+    return ''.join(c for c in (s or '') if c.isalnum() or c in '-_.')[:60]
+
+
+def _non_image(files):
+    return next((f for f in files if not (f.content_type or '').startswith('image/')), None)
 
 
 def _valid_mac(mac: str) -> bool:
@@ -105,6 +119,7 @@ class HotspotAdServeView(APIView):
             now = timezone.now()
             ad = (
                 HotspotAd.objects.filter(schema_name=tenant.schema_name, is_active=True)
+                .filter(reward_enabled=True, reward_minutes__gt=0)
                 .filter(
                     Q(start_date__isnull=True) | Q(start_date__lte=now),
                     Q(end_date__isnull=True) | Q(end_date__gte=now),
@@ -135,6 +150,49 @@ class HotspotAdServeView(APIView):
                     'reward_minutes': ad.reward_minutes,
                 }
             })
+
+
+class HotspotAdBannerView(APIView):
+    """Persistent no-reward banner slides. Public, cached, no per-device state, no DB writes."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        tenant_sub = (request.query_params.get('tenant') or '').strip()
+        router_param = (request.query_params.get('router_id') or '').strip()
+        if not tenant_sub:
+            return Response({'slides': []})
+
+        cache_key = f"hotspot:banner:v1:{_safe_key(tenant_sub)}:{_safe_key(router_param)}:{_safe_key(request.get_host())}"
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return Response(cached)
+
+        payload = {'slides': []}
+        tenant = _resolve_tenant(tenant_sub)
+        if tenant:
+            with schema_context(tenant.schema_name):
+                now = timezone.now()
+                router_q = Q(router__isnull=True)
+                if router_param.isdigit():
+                    router_q |= Q(router_id=int(router_param))
+                ads = (HotspotAd.objects.filter(schema_name=tenant.schema_name, is_active=True)
+                       .filter(Q(reward_enabled=False) | Q(reward_minutes=0))
+                       .filter(Q(start_date__isnull=True) | Q(start_date__lte=now),
+                               Q(end_date__isnull=True) | Q(end_date__gte=now))
+                       .filter(router_q).prefetch_related('slides').order_by('priority', '-created_at'))
+                slides = []
+                for ad in ads:
+                    if ad.media_file or ad.media_url:
+                        slides.append({'id': f'{ad.id}m', 'name': ad.name, 'media_type': ad.media_type,
+                                       'media_url': ad.get_media_url(request), 'target_url': ad.target_url})
+                    for slide in ad.slides.all():
+                        slides.append({'id': f'{ad.id}s{slide.id}', 'name': ad.name, 'media_type': 'IMAGE',
+                                       'media_url': slide.get_url(request), 'target_url': ad.target_url})
+                payload = {'slides': slides}
+
+        cache.set(cache_key, payload, timeout=20)
+        return Response(payload)
 
 
 # ─── Public: Grant Access After Ad Completion ────────────────────────────────
@@ -276,11 +334,17 @@ class HotspotAdMediaView(APIView):
                 ad = HotspotAd.objects.get(pk=pk, is_active=True, schema_name=tenant.schema_name)
             except HotspotAd.DoesNotExist:
                 return HttpResponse(status=404)
+            slide_id = request.query_params.get('slide')
+            slide = (ad.slides.filter(pk=int(slide_id)).only('media_file').first()
+                     if slide_id and slide_id.isdigit() else None)
+            if slide_id and not slide:
+                return HttpResponse(status=404)
 
-        if not ad.media_file:
+        media_field = slide.media_file if slide else ad.media_file
+        if not media_field:
             return HttpResponse(status=404)
 
-        file_path = ad.media_file.path
+        file_path = media_field.path
         if not os.path.exists(file_path):
             return HttpResponse(status=404)
 
@@ -351,7 +415,7 @@ class HotspotAdAdminViewSet(viewsets.ModelViewSet):
     ordering = ['priority', '-created_at']
 
     def get_queryset(self):
-        return HotspotAd.objects.filter(schema_name=connection.schema_name)
+        return HotspotAd.objects.filter(schema_name=connection.schema_name).prefetch_related('slides')
 
     def _serialize_ad(self, ad, request=None):
         return {
@@ -359,6 +423,8 @@ class HotspotAdAdminViewSet(viewsets.ModelViewSet):
             'name': ad.name,
             'media_url': ad.get_media_url(request),
             'media_type': ad.media_type,
+            'slides': [{'id': s.id, 'url': s.get_url(request), 'file_size_mb': float(s.file_size_mb)}
+                       for s in ad.slides.all()],
             'file_size_mb': float(ad.file_size_mb),
             'target_url': ad.target_url,
             'reward_enabled': ad.reward_enabled,
@@ -384,44 +450,66 @@ class HotspotAdAdminViewSet(viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs):
         schema = connection.schema_name
         media_file = request.FILES.get('media_file')
-
-        # Storage check
-        if media_file:
-            file_size_mb = Decimal(str(round(media_file.size / (1024 * 1024), 2)))
-            used = HotspotAd.get_used_storage_mb(schema)
-            available = HotspotAd.STORAGE_LIMIT_MB - used
-            if file_size_mb > available:
-                return Response(
-                    {'error': f'Not enough storage. You need {file_size_mb:.1f}MB but only {available:.1f}MB available. Delete inactive ads to free space.'},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-        else:
-            file_size_mb = Decimal('0')
-
-        reward_minutes = int(request.data.get('reward_minutes', 30))
-        reward_minutes = max(0, min(60, reward_minutes))  # Clamp 0–60
-
-        ad = HotspotAd.objects.create(
-            schema_name=schema,
-            name=request.data.get('name', 'Untitled Ad'),
-            media_file=media_file,
-            media_url=request.data.get('media_url', ''),
-            media_type=request.data.get('media_type', 'VIDEO'),
-            file_size_mb=file_size_mb,
-            target_url=request.data.get('target_url', ''),
-            reward_enabled=request.data.get('reward_enabled', 'true') in (True, 'true', '1'),
-            reward_minutes=reward_minutes,
-            router_id=request.data.get('router') or None,
-            is_active=request.data.get('is_active', 'true') in (True, 'true', '1'),
-            priority=int(request.data.get('priority', 1)),
-            created_by=request.user,
-        )
+        slide_files = request.FILES.getlist('slides')
+        if _non_image(slide_files):
+            return Response({'error': 'Extra banner files must be images.'}, status=status.HTTP_400_BAD_REQUEST)
+        if len(slide_files) + (1 if media_file else 0) > MAX_BANNER_SLIDES:
+            return Response({'error': f'Maximum {MAX_BANNER_SLIDES} images per ad.'}, status=status.HTTP_400_BAD_REQUEST)
+        file_size_mb = _mb(media_file) if media_file else Decimal('0')
+        need = file_size_mb + sum((_mb(f) for f in slide_files), Decimal('0'))
+        available = HotspotAd.get_available_storage_mb(schema)
+        if need > available:
+            return Response({'error': f'Not enough storage. You need {need:.1f}MB but only {available:.1f}MB available. Delete inactive ads to free space.'}, status=status.HTTP_400_BAD_REQUEST)
+        reward_minutes = max(0, min(60, int(request.data.get('reward_minutes', 30))))
+        with transaction.atomic():
+            ad = HotspotAd.objects.create(
+                schema_name=schema, name=request.data.get('name', 'Untitled Ad'), media_file=media_file,
+                media_url=request.data.get('media_url', ''), media_type=request.data.get('media_type', 'VIDEO'),
+                file_size_mb=file_size_mb, target_url=request.data.get('target_url', ''),
+                reward_enabled=request.data.get('reward_enabled', 'true') in (True, 'true', '1'),
+                reward_minutes=reward_minutes, router_id=request.data.get('router') or None,
+                is_active=request.data.get('is_active', 'true') in (True, 'true', '1'),
+                priority=int(request.data.get('priority', 1)), created_by=request.user,
+            )
+            for i, f in enumerate(slide_files):
+                HotspotAdSlide.objects.create(schema_name=schema, ad=ad, media_file=f, file_size_mb=_mb(f), sort_order=i)
+        ad = self.get_queryset().get(pk=ad.pk)
         return Response(self._serialize_ad(ad, request), status=status.HTTP_201_CREATED)
 
     def partial_update(self, request, *args, **kwargs):
         ad = self.get_object()
         data = request.data
-
+        schema = connection.schema_name
+        slide_files = request.FILES.getlist('slides')
+        new_main = request.FILES.get('media_file')
+        raw_remove = data.getlist('remove_slides') if hasattr(data, 'getlist') else (data.get('remove_slides') or [])
+        remove_ids = [int(x) for x in raw_remove if str(x).isdigit()]
+        if slide_files or new_main or remove_ids:
+            if _non_image(slide_files):
+                return Response({'error': 'Extra banner files must be images.'}, status=status.HTTP_400_BAD_REQUEST)
+            removing = list(ad.slides.filter(pk__in=remove_ids)) if remove_ids else []
+            remaining = ad.slides.count() - len(removing)
+            if remaining + len(slide_files) + (1 if (ad.media_file or ad.media_url or new_main) else 0) > MAX_BANNER_SLIDES:
+                return Response({'error': f'Maximum {MAX_BANNER_SLIDES} images per ad.'}, status=status.HTTP_400_BAD_REQUEST)
+            add_mb = sum((_mb(f) for f in slide_files), Decimal('0')) + (_mb(new_main) if new_main else Decimal('0'))
+            freed = sum((s.file_size_mb for s in removing), Decimal('0'))
+            if new_main and ad.media_file:
+                freed += ad.file_size_mb
+            if add_mb > HotspotAd.get_available_storage_mb(schema) + freed:
+                return Response({'error': 'Not enough storage for these files. Delete inactive ads or smaller images.'}, status=status.HTTP_400_BAD_REQUEST)
+            with transaction.atomic():
+                for slide in removing:
+                    slide.media_file.delete(save=False)
+                    slide.delete()
+                if new_main:
+                    if ad.media_file:
+                        ad.media_file.delete(save=False)
+                    ad.media_file = new_main
+                    ad.file_size_mb = _mb(new_main)
+                    ad.media_type = 'VIDEO' if (new_main.content_type or '').startswith('video/') else 'IMAGE'
+                start = ad.slides.count()
+                for i, f in enumerate(slide_files):
+                    HotspotAdSlide.objects.create(schema_name=schema, ad=ad, media_file=f, file_size_mb=_mb(f), sort_order=start + i)
         if 'name' in data:
             ad.name = data['name']
         if 'target_url' in data:
@@ -438,10 +526,13 @@ class HotspotAdAdminViewSet(viewsets.ModelViewSet):
             ad.router_id = data['router'] or None
 
         ad.save()
+        ad = self.get_queryset().get(pk=ad.pk)
         return Response(self._serialize_ad(ad, request))
 
     def destroy(self, request, *args, **kwargs):
         ad = self.get_object()
+        for slide in ad.slides.all():
+            slide.media_file.delete(save=False)
         if ad.media_file:
             ad.media_file.delete(save=False)
         ad.delete()

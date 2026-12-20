@@ -76,6 +76,7 @@ from .views.netily_paybill_webhook_views import NetilyPaybillWebhookView
 # ==========================
 from .views.hotspot_ad_views import (
     HotspotAdServeView,
+    HotspotAdBannerView,
     HotspotAdGrantView,
     HotspotAdMediaView,
     HotspotAdAdminViewSet,
@@ -134,6 +135,7 @@ router.register(r'vouchers', VoucherViewSet, basename='voucher')
 # Hotspot URLs (PUBLIC - no auth)
 # ==========================
 hotspot_urlpatterns = [
+    path('ads/banners/', HotspotAdBannerView.as_view(), name='hotspot-ad-banners'),
     path('captive-portal/', CaptivePortalView.as_view(), name='hotspot-captive-portal'),
     path('routers/<int:router_id>/plans/', HotspotPlansView.as_view(), name='hotspot-plans'),
     path('purchase/', HotspotPurchaseView.as_view(), name='hotspot-purchase'),

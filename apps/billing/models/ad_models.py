@@ -60,10 +60,13 @@ class HotspotAd(models.Model):
 
     @classmethod
     def get_used_storage_mb(cls, schema_name: str) -> Decimal:
-        result = cls.objects.filter(
+        main = cls.objects.filter(
             schema_name=schema_name, media_file__isnull=False
-        ).exclude(media_file='').aggregate(total=Sum('file_size_mb'))
-        return result['total'] or Decimal('0')
+        ).exclude(media_file='').aggregate(total=Sum('file_size_mb'))['total'] or Decimal('0')
+        slides = HotspotAdSlide.objects.filter(
+            schema_name=schema_name
+        ).aggregate(total=Sum('file_size_mb'))['total'] or Decimal('0')
+        return main + slides
 
     @classmethod
     def get_available_storage_mb(cls, schema_name: str) -> Decimal:
@@ -113,3 +116,21 @@ class HotspotAdGrant(models.Model):
 
     def __str__(self):
         return f"{self.mac_address} → {self.ad.name} until {self.expires_at}"
+
+
+class HotspotAdSlide(models.Model):
+    """Extra images for a no-reward banner ad (shown as a slideshow)."""
+    schema_name = models.SlugField(max_length=63, editable=False, default="default_schema")
+    ad = models.ForeignKey(HotspotAd, on_delete=models.CASCADE, related_name='slides')
+    media_file = models.FileField(upload_to='hotspot/ads/slides/')
+    file_size_mb = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal('0'))
+    sort_order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['sort_order', 'id']
+        indexes = [models.Index(fields=['schema_name'])]
+
+    def get_url(self, request=None) -> str:
+        base = request.build_absolute_uri('/').rstrip('/') if request else ''
+        return f"{base}/api/v1/hotspot/ads/media/{self.ad_id}/?tenant={self.schema_name}&slide={self.pk}"
