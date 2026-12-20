@@ -25,7 +25,7 @@ class Migration(migrations.Migration):
             ],
             options={
                 'ordering': ['sort_order', 'id'],
-                'indexes': [models.Index(fields=['schema_name'], name='billing_hot_schema_5d6b1f_idx')],
+                'indexes': [models.Index(fields=['schema_name'], name='billing_hot_schema__164698_idx')],
             },
         ),
     ]
