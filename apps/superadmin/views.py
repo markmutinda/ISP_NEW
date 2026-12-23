@@ -24,7 +24,7 @@ from django.core.management import call_command
 from django.core.validators import validate_email
 from django.db import connection, transaction
 from django.db.models import Sum, Count, Q, F
-from django.db.models.functions import TruncMonth
+from django.db.models.functions import Coalesce, TruncMonth
 from django.http import HttpResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
@@ -87,9 +87,9 @@ PROTECTED_SCHEMAS = {'public', 'information_schema', 'pg_catalog', 'pg_toast'}
 # ── Cache keys (dashboard and aggregate endpoints) ──
 DASHBOARD_CACHE_KEY = "sa:dashboard:v2"
 DASHBOARD_TOTALS_KEY = "sa:dashboard:totals:v1"
-PAYMENT_SUMMARY_CACHE_KEY = "sa:payment_summary:v2"
+PAYMENT_SUMMARY_CACHE_KEY = "sa:payment_summary:v3"
 LEAD_STATS_CACHE_KEY = "sa:lead_stats:v2"
-REV_TREND_CACHE_KEY_TMPL = "sa:rev_trend:{months}"
+REV_TREND_CACHE_KEY_TMPL = "sa:rev_trend:v2:{months}"
 
 
 def _ensure_public():
@@ -1663,11 +1663,14 @@ class PaymentSummaryView(APIView):
         platform_last_month = Decimal("0.00")
         try:
             from apps.subscriptions.models import SubscriptionPayment
-            agg = SubscriptionPayment.objects.filter(status="completed").aggregate(
+            # Date platform revenue by when it was paid; manual payments are often
+            # recorded days after the money arrived.
+            agg = SubscriptionPayment.objects.filter(status="completed").annotate(
+                paid_on=Coalesce("completed_at", "created_at"),
+            ).aggregate(
                 total=Sum("amount"),
-                this_month=Sum("amount", filter=Q(created_at__gte=month_start)),
-                last_month=Sum("amount", filter=Q(created_at__gte=last_month_start,
-                                                  created_at__lt=month_start)),
+                this_month=Sum("amount", filter=Q(paid_on__gte=month_start)),
+                last_month=Sum("amount", filter=Q(paid_on__gte=last_month_start, paid_on__lt=month_start)),
             )
             platform_total = agg["total"] or Decimal("0.00")
             platform_this_month = agg["this_month"] or Decimal("0.00")
@@ -1715,6 +1718,14 @@ class PaymentSummaryView(APIView):
             "tenant_this_month": float(tenant_this_month),
             "combined_total": float(platform_total + tenant_total),
             "combined_this_month": float(combined_this),
+            # Netily's own subscription revenue, without tenants' customer payments.
+            "platform_total": float(platform_total),
+            "platform_this_month": float(platform_this_month),
+            "platform_last_month": float(platform_last_month),
+            "platform_pct_change": (
+                round(float((platform_this_month - platform_last_month) / platform_last_month * 100), 1)
+                if platform_last_month > 0 else None
+            ),
             "currency": "KES",
         }
         cache.set(PAYMENT_SUMMARY_CACHE_KEY, data, 300)
@@ -1756,8 +1767,9 @@ class RevenueTrendView(APIView):
         try:
             from apps.subscriptions.models import SubscriptionPayment
             for r in (SubscriptionPayment.objects
-                      .filter(status="completed", created_at__gte=start)
-                      .annotate(mo=TruncMonth("created_at"))
+                      .annotate(paid_on=Coalesce("completed_at", "created_at"))
+                      .filter(status="completed", paid_on__gte=start)
+                      .annotate(mo=TruncMonth("paid_on"))
                       .values("mo")
                       .annotate(revenue=Sum("amount"), count=Count("id"))):
                 data_map[(r["mo"].year, r["mo"].month)] = r
