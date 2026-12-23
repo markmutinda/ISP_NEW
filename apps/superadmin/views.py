@@ -85,11 +85,26 @@ PAGE_SIZE = 20  # Match DRF global setting
 PROTECTED_SCHEMAS = {'public', 'information_schema', 'pg_catalog', 'pg_toast'}
 
 # ── Cache keys (dashboard and aggregate endpoints) ──
-DASHBOARD_CACHE_KEY = "sa:dashboard:v2"
-DASHBOARD_TOTALS_KEY = "sa:dashboard:totals:v1"
-PAYMENT_SUMMARY_CACHE_KEY = "sa:payment_summary:v3"
+DASHBOARD_CACHE_KEY = "sa:dashboard:v3"
+DASHBOARD_TOTALS_KEY = "sa:dashboard:totals:v2"
+PAYMENT_SUMMARY_CACHE_KEY = "sa:payment_summary:v4"
 LEAD_STATS_CACHE_KEY = "sa:lead_stats:v2"
-REV_TREND_CACHE_KEY_TMPL = "sa:rev_trend:v2:{months}"
+REV_TREND_CACHE_KEY_TMPL = "sa:rev_trend:v3:{months}"
+
+
+def _monthly_value(subscription, amount):
+    """
+    MRR is a monthly figure: a yearly fixed-price plan charges its yearly price
+    once, so it contributes a twelfth of it each month. Metered plans bill monthly.
+    """
+    amount = amount or Decimal("0.00")
+    plan = getattr(subscription, "plan", None)
+    if (
+        getattr(subscription, "billing_period", "monthly") == "yearly"
+        and plan is not None and not getattr(plan, "is_metered", False)
+    ):
+        return (amount / Decimal("12")).quantize(Decimal("0.01"))
+    return amount
 
 
 def _ensure_public():
@@ -363,7 +378,7 @@ class DashboardView(APIView):
         except Exception:
             pass
 
-        return health, expiry.date() if hasattr(expiry, "date") else expiry, mrr
+        return health, expiry.date() if hasattr(expiry, "date") else expiry, _monthly_value(subscription, mrr)
 
     # ── NEW: fast helpers for the rewritten get() ──
     def _health(self, tenant, sub, cycle, now):
@@ -392,7 +407,7 @@ class DashboardView(APIView):
                 mrr = cycle_metrics(cycle)["total"]
             except Exception:
                 pass
-        return health, expiry.date() if hasattr(expiry, "date") else expiry, mrr
+        return health, expiry.date() if hasattr(expiry, "date") else expiry, _monthly_value(sub, mrr)
 
     def _tenant_totals(self, schemas):
         cached = cache.get(DASHBOARD_TOTALS_KEY)
@@ -1644,6 +1659,29 @@ class PaymentListView(APIView):
         return data
 
 
+def _sms_topup_schemas():
+    """Every tenant schema that can hold SMS top-ups (the same set Financial reports reads)."""
+    return list(
+        Tenant.objects.exclude(schema_name__in=PROTECTED_SCHEMAS).values_list("schema_name", flat=True)
+    )
+
+
+# Completed SMS top-ups are money tenants pay Netily, so they count as Netily
+# revenue next to subscriptions, as they do in Financial reports.
+_SMS_SUMMARY_SQL = (
+    "SELECT COALESCE(SUM(amount_paid),0), "
+    "COALESCE(SUM(amount_paid) FILTER (WHERE completed_at >= %s),0), "
+    "COALESCE(SUM(amount_paid) FILTER (WHERE completed_at >= %s AND completed_at < %s),0) "
+    "FROM \"{schema}\".messaging_smsunittopup "
+    "WHERE status = 'completed' AND completed_at IS NOT NULL"
+)
+_SMS_MONTHLY_SQL = (
+    "SELECT date_trunc('month', completed_at AT TIME ZONE %s), SUM(amount_paid), COUNT(*) "
+    "FROM \"{schema}\".messaging_smsunittopup "
+    "WHERE status = 'completed' AND completed_at >= %s GROUP BY 1"
+)
+
+
 class PaymentSummaryView(APIView):
     """Revenue summary for dashboard cards — includes platform + tenant revenue."""
     permission_classes = SUPERADMIN_PERMS
@@ -1654,7 +1692,8 @@ class PaymentSummaryView(APIView):
         if cached is not None:
             return Response(cached)
 
-        now = timezone.now()
+        # Month boundaries in local (Nairobi) time, the same months the revenue chart uses.
+        now = timezone.localtime()
         month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         last_month_start = (month_start - timedelta(days=1)).replace(day=1)
 
@@ -1677,6 +1716,23 @@ class PaymentSummaryView(APIView):
             platform_last_month = agg["last_month"] or Decimal("0.00")
         except Exception:
             logger.exception("PaymentSummary platform aggregate failed")
+
+        sms_total = sms_this_month = sms_last_month = Decimal("0.00")
+        try:
+            sms_rows = run_across_schemas(
+                _SMS_SUMMARY_SQL, _sms_topup_schemas(),
+                params=(month_start, last_month_start, month_start),
+            )
+            sms_total = sum((Decimal(str(r[0])) for r in sms_rows), Decimal("0.00"))
+            sms_this_month = sum((Decimal(str(r[1])) for r in sms_rows), Decimal("0.00"))
+            sms_last_month = sum((Decimal(str(r[2])) for r in sms_rows), Decimal("0.00"))
+        except Exception:
+            logger.exception("PaymentSummary SMS aggregate failed")
+
+        subs_total, subs_this_month, subs_last_month = platform_total, platform_this_month, platform_last_month
+        platform_total = subs_total + sms_total
+        platform_this_month = subs_this_month + sms_this_month
+        platform_last_month = subs_last_month + sms_last_month
 
         schemas = list(
             Tenant.objects.filter(status__in=["active", "trial"])
@@ -1718,7 +1774,8 @@ class PaymentSummaryView(APIView):
             "tenant_this_month": float(tenant_this_month),
             "combined_total": float(platform_total + tenant_total),
             "combined_this_month": float(combined_this),
-            # Netily's own subscription revenue, without tenants' customer payments.
+            # Netily's own revenue (subscriptions + SMS top-ups), without
+            # tenants' customer payments.
             "platform_total": float(platform_total),
             "platform_this_month": float(platform_this_month),
             "platform_last_month": float(platform_last_month),
@@ -1726,6 +1783,12 @@ class PaymentSummaryView(APIView):
                 round(float((platform_this_month - platform_last_month) / platform_last_month * 100), 1)
                 if platform_last_month > 0 else None
             ),
+            "platform_subscriptions_total": float(subs_total),
+            "platform_subscriptions_this_month": float(subs_this_month),
+            "platform_subscriptions_last_month": float(subs_last_month),
+            "platform_sms_total": float(sms_total),
+            "platform_sms_this_month": float(sms_this_month),
+            "platform_sms_last_month": float(sms_last_month),
             "currency": "KES",
         }
         cache.set(PAYMENT_SUMMARY_CACHE_KEY, data, 300)
@@ -1764,6 +1827,7 @@ class RevenueTrendView(APIView):
 
         start = timezone.make_aware(datetime(keys[0][0], keys[0][1], 1))
         data_map = {}
+        sms_map = {}
         try:
             from apps.subscriptions.models import SubscriptionPayment
             for r in (SubscriptionPayment.objects
@@ -1775,12 +1839,31 @@ class RevenueTrendView(APIView):
                 data_map[(r["mo"].year, r["mo"].month)] = r
         except Exception:
             logger.exception("RevenueTrend failed")
+        try:
+            tz_name = timezone.get_current_timezone_name()
+            for mo, amount, count in run_across_schemas(
+                _SMS_MONTHLY_SQL, _sms_topup_schemas(), params=(tz_name, start),
+            ):
+                if mo is None:
+                    continue
+                prev = sms_map.get((mo.year, mo.month), (Decimal("0"), 0))
+                sms_map[(mo.year, mo.month)] = (prev[0] + Decimal(str(amount or 0)), prev[1] + int(count or 0))
+        except Exception:
+            logger.exception("RevenueTrend SMS failed")
 
-        data = [{
-            "month": f"{yy}-{mm:02d}",
-            "revenue": float(data_map.get((yy, mm), {}).get("revenue") or 0),
-            "count": data_map.get((yy, mm), {}).get("count") or 0,
-        } for yy, mm in keys]
+        data = []
+        for yy, mm in keys:
+            subs = float(data_map.get((yy, mm), {}).get("revenue") or 0)
+            sms_amount, sms_count = sms_map.get((yy, mm), (Decimal("0"), 0))
+            data.append({
+                "month": f"{yy}-{mm:02d}",
+                # "revenue"/"count" stay subscription-only for existing consumers.
+                "revenue": subs,
+                "count": data_map.get((yy, mm), {}).get("count") or 0,
+                "sms": float(sms_amount),
+                "sms_count": sms_count,
+                "total": subs + float(sms_amount),
+            })
         cache.set(key, data, 300)
         return Response(data)
 
@@ -5104,6 +5187,29 @@ class PlatformExpenditureView(APIView):
         transfer_out = qs.filter(from_ledger=self.ledger_key).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
         return transfer_in, transfer_out
 
+    def _transfer_rows(self, start_date, end_date, limit=100):
+        """This ledger's transfers, signed from its own side (out of it or into it)."""
+        qs = BusinessAccountTransfer.objects.filter(
+            Q(from_ledger=self.ledger_key) | Q(to_ledger=self.ledger_key)
+        )
+        qs = self._apply_date_filter(qs, "effective_at", start_date, end_date).order_by("-effective_at")[:limit]
+        names = {PlatformExpenditure.LEDGER_PRIMARY: "Account 1", PlatformExpenditure.LEDGER_NEW_BUSINESS: "Account 2"}
+        rows = []
+        for t in qs:
+            outgoing = t.from_ledger == self.ledger_key
+            other = t.to_ledger if outgoing else t.from_ledger
+            rows.append({
+                "id": str(t.id),
+                "direction": "out" if outgoing else "in",
+                "counter_account": other,
+                "counter_account_label": names.get(other, other),
+                "amount": self._money(t.amount),
+                "reference": t.reference,
+                "notes": t.notes or "",
+                "effective_at": t.effective_at.isoformat(),
+            })
+        return rows
+
     def _manual_totals(self, queryset):
         operating = queryset.filter(
             entry_type__in=(PlatformExpenditure.ENTRY_OPERATING_EXPENSE, PlatformExpenditure.ENTRY_BANK_FEE)
@@ -5170,6 +5276,7 @@ class PlatformExpenditureView(APIView):
             "page_size": page_size,
             "total_pages": (count + page_size - 1) // page_size,
             "results": results,
+            "transfers": self._transfer_rows(start_date, end_date),
         })
 
     def post(self, request):

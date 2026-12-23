@@ -22,6 +22,8 @@ from apps.superadmin.models import (
 ZERO = Decimal("0.00")
 ACCOUNTS = (PlatformExpenditure.LEDGER_PRIMARY, PlatformExpenditure.LEDGER_NEW_BUSINESS)
 CUTOVER_REFERENCE = "ACCD33A971EF0"
+ACCOUNT_NAMES = {"primary": "Account 1", "new_business": "Account 2"}
+RECENT_EVENT_LIMIT = 300
 
 
 def money(value):
@@ -145,7 +147,9 @@ class FinancialReportBuilder:
             },
             "forecast": self._forecast(),
             "expense_categories": self._expense_categories(),
-            "recent_events": sorted(self.events, key=lambda item: item["occurred_at"], reverse=True)[:40],
+            # Newest first, enough for each account's own list to reach back
+            # past a busy month (the page filters by account).
+            "recent_events": sorted(self.events, key=lambda item: item["occurred_at"], reverse=True)[:RECENT_EVENT_LIMIT],
             "data_quality": {
                 "missing_subscription_dates": self.quality["missing_subscription_dates"],
                 "inferred_subscription_allocations": self.quality["inferred_subscription_allocations"],
@@ -232,11 +236,20 @@ class FinancialReportBuilder:
             month = _month_key(timezone.localtime(item.effective_at))
             self._add(item.from_ledger, month, "transfer_out", item.amount)
             self._add(item.to_ledger, month, "transfer_in", item.amount)
-            self.events.append({
-                "type": "transfer", "account": item.from_ledger, "to_account": item.to_ledger,
-                "direction": "transfer", "amount": money(item.amount), "title": "Internal account transfer",
-                "reference": item.reference, "occurred_at": item.effective_at.isoformat(), "allocation": "explicit",
-            })
+            # One event per side, so each account's movement list shows the
+            # transfer with its own sign: out of the sender, into the receiver.
+            for account, other, direction in (
+                (item.from_ledger, item.to_ledger, "out"),
+                (item.to_ledger, item.from_ledger, "in"),
+            ):
+                self.events.append({
+                    "type": "transfer", "account": account, "counter_account": other,
+                    "from_account": item.from_ledger, "to_account": item.to_ledger,
+                    "direction": direction, "amount": money(item.amount),
+                    "title": f"Transfer {'to' if direction == 'out' else 'from'} {ACCOUNT_NAMES.get(other, other)}",
+                    "note": item.notes or "",
+                    "reference": item.reference, "occurred_at": item.effective_at.isoformat(), "allocation": "explicit",
+                })
 
     def _account_summary(self, account):
         totals = self.totals[account]
