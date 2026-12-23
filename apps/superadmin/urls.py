@@ -21,12 +21,18 @@ from .financial_csv import FinancialCSVView
 from . import support_views
 from . import wrapped_views
 from .tenant_insights import TenantInsightsView
+from .assistant_views import AssistantAnalyticsView, AssistantTenantControlsView, AssistantTenantListView
 from .tenant_staff import TenantStaffView, TenantStaffPasswordResetView
 from apps.core.views_support import SuperadminSupportChatConversationDetailView, SuperadminSupportChatConversationListView
 
 app_name = "superadmin"
 
 urlpatterns = [
+    path("assistant/overview/", AssistantAnalyticsView.as_view(), name="assistant-overview"),
+    path("assistant/quality/", AssistantAnalyticsView.as_view(section="quality"), name="assistant-quality"),
+    path("assistant/tenants/", AssistantTenantListView.as_view(), name="assistant-tenants"),
+    path("assistant/tenants/<uuid:tenant_id>/", AssistantAnalyticsView.as_view(), name="assistant-tenant"),
+    path("assistant/tenants/<uuid:tenant_id>/controls/", AssistantTenantControlsView.as_view(), name="assistant-tenant-controls"),
     path("financial-csv/<str:kind>/", FinancialCSVView.as_view(), name="financial-csv"),
 
     # Lightweight auth ping (used by frontend auth context so a page load

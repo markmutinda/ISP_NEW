@@ -28,6 +28,10 @@ READ_TIMEOUT = 45
 class GeminiError(Exception):
     """Raised when Gemini cannot produce a response after all fallbacks."""
 
+    def __init__(self, message: str, *, attempts=()):
+        super().__init__(message)
+        self.attempts = list(attempts)
+
 
 class GeminiNotConfigured(GeminiError):
     pass
@@ -39,6 +43,7 @@ class GeminiResponse:
     input_tokens: int = 0
     output_tokens: int = 0
     model: str = ""
+    attempts: list[dict] = field(default_factory=list)
 
     @property
     def function_calls(self) -> list[dict]:
@@ -88,6 +93,7 @@ class GeminiClient:
             body["tools"] = [{"functionDeclarations": tool_declarations}]
 
         last_status = None
+        attempts = []
         for model in get_models():
             try:
                 resp = self._session.post(
@@ -100,17 +106,22 @@ class GeminiClient:
                 # exc text could in theory echo request details; log only the type.
                 logger.warning("Gemini request failed model=%s error=%s", model, type(exc).__name__)
                 last_status = "network"
+                attempts.append({"model": model, "code": last_status})
                 continue
 
             if resp.status_code == 200:
                 try:
-                    return self._parse(resp.json(), model)
+                    result = self._parse(resp.json(), model)
+                    result.attempts = [*attempts, {"model": model, "code": 200}]
+                    return result
                 except (ValueError, KeyError, IndexError):
                     logger.warning("Gemini returned an unparseable response model=%s", model)
                     last_status = "parse"
+                    attempts.append({"model": model, "code": last_status})
                     continue
 
             last_status = resp.status_code
+            attempts.append({"model": model, "code": last_status})
             logger.warning("Gemini HTTP %s model=%s", resp.status_code, model)
             # Auth/quota-for-key problems will not be fixed by another model.
             if resp.status_code in (401, 403):
@@ -118,7 +129,7 @@ class GeminiClient:
             # 400/404 (unknown model or unsupported feature), 429, 5xx: try next model.
             continue
 
-        raise GeminiError(f"Gemini unavailable (last status: {last_status})")
+        raise GeminiError(f"Gemini unavailable (last status: {last_status})", attempts=attempts)
 
     @staticmethod
     def _parse(data: dict, model: str) -> GeminiResponse:

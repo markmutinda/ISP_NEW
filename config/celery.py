@@ -30,6 +30,11 @@ app.autodiscover_tasks()
 # ════════════════════════════════════════════════════════════════════════════
 
 app.conf.beat_schedule = {
+    "assistant-usage-rollup-hourly": {
+        "task": "apps.superadmin.tasks.refresh_assistant_usage",
+        "schedule": crontab(minute=12),
+        "options": {"queue": "default"},
+    },
     # ────────────────────────────────────────────────────────────────
     # Router Status Management - Runs every 5 minutes
     # Prevents frontend locking by caching API responses

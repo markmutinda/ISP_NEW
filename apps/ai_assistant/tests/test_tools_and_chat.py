@@ -198,6 +198,7 @@ class GeminiClientTests(SimpleTestCase):
         session.post.side_effect = [self.resp(404), self.resp(200, ok)]
         out = gemini.GeminiClient(session).generate(system="s", contents=[{"role": "user", "parts": [{"text": "x"}]}])
         self.assertEqual((out.text, out.input_tokens, out.output_tokens, out.model), ("hello", 7, 3, "model-b"))
+        self.assertEqual(out.attempts, [{"model": "model-a", "code": 404}, {"model": "model-b", "code": 200}])
         for call in session.post.call_args_list:
             self.assertNotIn(CANARY, call.args[0])
             self.assertNotIn("key=", call.args[0])

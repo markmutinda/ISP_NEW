@@ -4,6 +4,20 @@ from django.conf import settings
 from django.db import models
 
 
+class AIUsageDaily(models.Model):
+    """Content-free tenant assistant counters for one platform-local day."""
+
+    tenant = models.ForeignKey("core.Tenant", on_delete=models.CASCADE, related_name="ai_usage_days")
+    date = models.DateField(db_index=True)
+    metrics = models.JSONField(default=dict)
+    computed_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["tenant", "date"], name="superadmin_ai_usage_tenant_date"),
+        ]
+
+
 class TenantDeletionJob(models.Model):
     STATUS_QUEUED = "queued"
     STATUS_RUNNING = "running"

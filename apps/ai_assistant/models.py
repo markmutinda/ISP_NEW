@@ -48,11 +48,22 @@ class AIMessage(models.Model):
     input_tokens = models.PositiveIntegerField(default=0)
     output_tokens = models.PositiveIntegerField(default=0)
     model_id = models.CharField(max_length=80, blank=True, default="")
+    latency_ms = models.PositiveIntegerField(null=True)
+    model_ms = models.PositiveIntegerField(null=True)
+    model_attempts = models.JSONField(default=list, blank=True)
+    fallback_used = models.BooleanField(default=False)
+    unanswered = models.BooleanField(null=True)
+    topic = models.CharField(max_length=20, blank=True, default="")
+    redaction_hits = models.PositiveIntegerField(default=0)
+    rounds = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:
         ordering = ["created_at"]
-        indexes = [models.Index(fields=["conversation", "created_at"], name="ai_msg_conv_created_idx")]
+        indexes = [
+            models.Index(fields=["conversation", "created_at"], name="ai_msg_conv_created_idx"),
+            models.Index(fields=["role", "created_at"], name="ai_msg_role_created_idx"),
+        ]
 
 
 class AIToolCall(models.Model):
@@ -75,6 +86,15 @@ class AIToolCall(models.Model):
 
     class Meta:
         ordering = ["created_at"]
+        indexes = [models.Index(fields=["created_at"], name="ai_tool_created_idx")]
+
+
+class AIEvent(models.Model):
+    kind = models.CharField(max_length=24)
+    code = models.CharField(max_length=40)
+    model_attempts = models.JSONField(default=list, blank=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
 
 class AIInsightDismissal(models.Model):

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from time import perf_counter
 
 from django.db import connection, transaction
 from django.utils import timezone
@@ -70,7 +71,8 @@ def _tool_response_part(name: str, result: ToolResult) -> dict:
     return {"functionResponse": {"name": name, "response": payload}}
 
 
-def run_model_loop(client, system: str, contents: list[dict], declarations: list[dict], ctx: ToolContext):
+def run_model_loop(client, system: str, contents: list[dict], declarations: list[dict], ctx: ToolContext,
+                   *, metrics: dict | None = None):
     """Bounded Gemini function-calling loop. DB-free apart from the tools themselves.
 
     Returns (final_text, tool_results, input_tokens, output_tokens, model_id).
@@ -83,7 +85,13 @@ def run_model_loop(client, system: str, contents: list[dict], declarations: list
         for round_no in range(MAX_ROUNDS + 1):
             # The last pass offers no tools so the model must answer with what it has.
             offer_tools = declarations if round_no < MAX_ROUNDS else None
+            model_started = perf_counter()
             resp = client.generate(system=system, contents=contents, tool_declarations=offer_tools)
+            if metrics is not None:
+                metrics["model_ms"] += round((perf_counter() - model_started) * 1000)
+                metrics["rounds"] += 1
+                metrics["model_attempts"].extend(resp.attempts)
+                metrics["fallback_used"] |= len(resp.attempts) > 1
             in_tok += resp.input_tokens
             out_tok += resp.output_tokens
             model = resp.model or model
@@ -105,8 +113,10 @@ def run_model_loop(client, system: str, contents: list[dict], declarations: list
             contents.append({"role": "user", "parts": response_parts})
     except gemini.GeminiNotConfigured:
         raise AIError("ai_not_configured", "The AI assistant is not configured on this server.", 503)
-    except gemini.GeminiError:
-        raise AIError("model_unavailable", "The AI model is unavailable right now. Please try again shortly.", 502)
+    except gemini.GeminiError as exc:
+        error = AIError("model_unavailable", "The AI model is unavailable right now. Please try again shortly.", 502)
+        error.model_attempts = (metrics["model_attempts"] if metrics is not None else []) + exc.attempts
+        raise error from exc
     return final_text, results, in_tok, out_tok, model
 
 
@@ -114,6 +124,8 @@ def run_turn(*, ctx: ToolContext, message: str, conversation: AIConversation | N
              page_context: str | None, client: gemini.GeminiClient | None = None) -> TurnResult:
     from apps.ai_assistant.tools.base import all_tools
 
+    started = perf_counter()
+    metrics = {"model_ms": 0, "rounds": 0, "model_attempts": [], "fallback_used": False}
     redactor = Redactor(configured_secrets())
     clean_message = redactor.scrub_text(message)
 
@@ -128,9 +140,10 @@ def run_turn(*, ctx: ToolContext, message: str, conversation: AIConversation | N
 
     contents = history + [{"role": "user", "parts": [{"text": clean_message}]}]
     final_text, results, in_tok, out_tok, model = run_model_loop(
-        client or gemini.GeminiClient(), system, contents, declarations, ctx
+        client or gemini.GeminiClient(), system, contents, declarations, ctx, metrics=metrics,
     )
 
+    unanswered = not final_text or not results or all(result.status != "ok" for result in results)
     if not final_text:
         final_text = "I could not produce an answer. Please try rephrasing your question."
     answer = redactor.scrub_text(final_text)
@@ -141,6 +154,8 @@ def run_turn(*, ctx: ToolContext, message: str, conversation: AIConversation | N
         if r.status == "ok" and r.tool in tools:
             seen.setdefault(r.tool, tools[r.tool].label)
     sources = [{"tool": k, "label": v} for k, v in seen.items()]
+    topic = _topic_for_tools(seen)
+    latency_ms = round((perf_counter() - started) * 1000)
 
     with transaction.atomic():
         if conversation is None:  # created only after a successful model turn
@@ -149,6 +164,8 @@ def run_turn(*, ctx: ToolContext, message: str, conversation: AIConversation | N
         reply = AIMessage.objects.create(
             conversation=conversation, role="assistant", content=answer, sources=sources,
             input_tokens=in_tok, output_tokens=out_tok, model_id=model[:80],
+            latency_ms=latency_ms, unanswered=unanswered, topic=topic,
+            redaction_hits=redactor.hits, **metrics,
         )
         AIToolCall.objects.bulk_create([
             AIToolCall(
@@ -161,3 +178,21 @@ def run_turn(*, ctx: ToolContext, message: str, conversation: AIConversation | N
 
     return TurnResult(conversation, reply, results, {k: v for k, v in seen.items()}, in_tok, out_tok, model,
                       redactor.hits + sum(r.redaction_hits for r in results))
+
+
+def _topic_for_tools(names) -> str:
+    topics = {
+        "subscribers": ("subscriber", "retention"),
+        "payments": ("payment", "invoice"),
+        "hotspot": ("hotspot", "list_plans"),
+        "network": ("router", "network", "olt"),
+        "support": ("ticket", "support"),
+        "sms": ("sms",),
+        "advice": ("business_snapshot",),
+        "how-to": ("help_docs",),
+    }
+    for name in names:
+        for topic, markers in topics.items():
+            if any(marker in name for marker in markers):
+                return topic
+    return "other"

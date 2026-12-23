@@ -19,7 +19,7 @@ from rest_framework.views import APIView
 from apps.ai_assistant import gateway, gemini, insights as insights_engine
 from apps.ai_assistant.chat import build_context, run_turn
 from apps.ai_assistant.gateway import AIError
-from apps.ai_assistant.models import AIConversation, AIFeedback, AIMessage
+from apps.ai_assistant.models import AIConversation, AIEvent, AIFeedback, AIMessage
 from apps.ai_assistant.prompts import valid_page_context
 from apps.ai_assistant.redaction import Redactor, configured_secrets
 from apps.ai_assistant.tools.base import tools_for_user
@@ -109,8 +109,28 @@ class StatusView(AIBaseView):
 
 
 class ChatView(AIBaseView):
+    @staticmethod
+    def _record_event(request, kind, error):
+        from django.db import connection, transaction
+        from django_tenants.utils import get_public_schema_name
+
+        if connection.schema_name == get_public_schema_name():
+            return
+        try:
+            with transaction.atomic():
+                AIEvent.objects.create(
+                    kind=kind, code=error.code, user=request.user,
+                    model_attempts=getattr(error, "model_attempts", []),
+                )
+        except Exception:
+            logger.warning("ai telemetry event write failed: %s", kind)
+
     def post(self, request):
-        gateway.require_available(request.user)
+        try:
+            gateway.require_available(request.user)
+        except AIError as exc:
+            self._record_event(request, "availability", exc)
+            raise
 
         data = request.data if isinstance(request.data, dict) else {}
         message = data.get("message")
@@ -124,14 +144,23 @@ class ChatView(AIBaseView):
                 raise _invalid("conversation_id must be a UUID.")
         page_context = valid_page_context(data.get("page_context"))
 
-        gateway.enforce_rate_limits(request.user)
-        gateway.enforce_token_budget()
+        try:
+            gateway.enforce_rate_limits(request.user)
+        except AIError as exc:
+            self._record_event(request, "rate_limit", exc)
+            raise
+        try:
+            gateway.enforce_token_budget()
+        except AIError as exc:
+            self._record_event(request, "daily_budget", exc)
+            raise
 
         conversation = self._own_conversation(request, conv_id) if conv_id not in (None, "") else None
         ctx = build_context(request)
         try:
             turn = run_turn(ctx=ctx, message=message.strip(), conversation=conversation, page_context=page_context)
         except AIError as exc:
+            self._record_event(request, "turn_failed", exc)
             self._audit(request, "view", str(conv_id or ""), {"event": "ai_chat", "ok": False, "error": exc.code})
             raise
 

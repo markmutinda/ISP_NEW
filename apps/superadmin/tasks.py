@@ -20,6 +20,17 @@ from apps.superadmin.models import TenantDeletionJob
 
 
 logger = logging.getLogger(__name__)
+
+
+@shared_task
+def refresh_assistant_usage():
+    from .assistant_rollup import refresh_recent_usage
+
+    public_schema = get_public_schema_name()
+    with schema_context(public_schema):
+        return refresh_recent_usage(public_schema)
+
+
 User = get_user_model()
 PROTECTED_SCHEMAS = {"public", "information_schema", "pg_catalog", "pg_toast"}
 SCHEMA_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
