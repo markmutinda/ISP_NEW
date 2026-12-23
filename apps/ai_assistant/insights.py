@@ -94,6 +94,15 @@ def _routers(now, cur, today):
         facts, "View routers", "/admin/routers", now)]
 
 
+# What to do about the biggest failure cause. Plain advice an ISP can act on.
+_FAILURE_TIPS = {
+    "cancelled": "Most customers cancelled the M-Pesa prompt. Check that the plan name and price on the prompt match what they expected.",
+    "timeout": "Most prompts got no answer in time. Customers may be away from their phone or have it locked; asking them to keep it unlocked when paying helps.",
+    "wrong_pin": "Most failures were a wrong M-Pesa PIN. Nothing to fix on your side; customers can simply try again.",
+    "other": "Most failures had other causes, such as insufficient funds or the prompt not reaching the phone. Open failed payments for each reason.",
+}
+
+
 def _payment_failures(now, cur, today):
     start = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
     d = queries.failure_rate(start)
@@ -102,12 +111,24 @@ def _payment_failures(now, cur, today):
     rate, base = d["today_rate_pct"], d["baseline_rate_pct"]
     if rate < 30 or rate < base + 15:
         return []
+    causes = queries.failure_breakdown(start)
+    groups = [g for g in causes["groups"] if g["count"]]
+    top = max(groups, key=lambda g: g["count"]) if groups else None
+    summary = ", ".join(f"{g['count']} {g['label'][0].lower()}{g['label'][1:]}" for g in sorted(groups, key=lambda g: -g["count"]))
     facts = {k: d[k] for k in ("today_failed", "today_attempts", "today_rate_pct", "baseline_rate_pct", "baseline_attempts")}
-    return [_insight(
+    facts["causes"] = {g["key"]: g["count"] for g in causes["groups"]}
+    item = _insight(
         f"payment_failures:{today}", "payment_failures", "critical" if rate >= 60 else "warning",
         f"{rate:g}% of payments failed today",
-        f"{d['today_failed']} of {d['today_attempts']} payments failed today, versus {base:g}% over the previous 7 days.",
-        facts, "View failed payments", "/admin/payments?status=failed", now)]
+        f"{d['today_failed']} of {d['today_attempts']} payments failed today, versus {base:g}% over the previous 7 days."
+        + (f" Causes: {summary}." if summary else ""),
+        facts, "View failed payments", "/admin/payments?status=failed", now)
+    item["breakdown"] = [{"key": g["key"], "label": g["label"], "count": g["count"]} for g in causes["groups"]]
+    if causes["other_reasons"]:
+        item["breakdown_note"] = "Other: " + ", ".join(f"{r['reason'].lower()} {r['count']}" for r in causes["other_reasons"])
+    if top:
+        item["tip"] = _FAILURE_TIPS[top["key"]]
+    return [item]
 
 
 def _sms_low(now, cur, today):
@@ -161,7 +182,7 @@ _SEV_ORDER = {"critical": 0, "warning": 1, "info": 2}
 
 def compute_insights(currency: str = "KES") -> list[dict]:
     """All insights for the current tenant schema (cached 10 minutes)."""
-    key = f"ai:insights:v1:{connection.schema_name}"
+    key = f"ai:insights:v2:{connection.schema_name}"
     cached = cache.get(key)
     if cached is not None:
         return cached

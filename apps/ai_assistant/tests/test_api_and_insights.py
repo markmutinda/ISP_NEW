@@ -175,6 +175,7 @@ class InsightTests(SimpleTestCase):
             "sms_summary": {"wallet_configured": True, "wallet_units": 500.0, "period_days": 30},
             "revenue_trend": {"previous": {"amount": 0}, "current": {"amount": 0}, "change_pct": None},
             "idle_hotspot_plans": {"count": 0, "names": [], "window_days": 14},
+            "failure_breakdown": {"total": 0, "groups": [], "other_reasons": []},
         }
         defaults.update(patches)
         ctxs = [patch.object(insights.queries, name, val if isinstance(val, MagicMock) else MagicMock(return_value=val))
@@ -225,6 +226,20 @@ class InsightTests(SimpleTestCase):
         normal = {"today_failed": 4, "today_attempts": 10, "today_rate_pct": 40.0, "baseline_failed": 16, "baseline_attempts": 40, "baseline_rate_pct": 40.0}
         self.assertEqual(self.run_with(failure_rate=normal), [])  # same as baseline
 
+    def test_payment_failures_explain_causes(self):
+        spike = {"today_failed": 8, "today_attempts": 10, "today_rate_pct": 80.0, "baseline_failed": 4, "baseline_attempts": 40, "baseline_rate_pct": 10.0}
+        causes = {"total": 8, "other_reasons": [{"reason": "Insufficient funds", "count": 1}], "groups": [
+            {"key": "cancelled", "label": "Cancelled by customer", "count": 2, "pct": 25.0},
+            {"key": "timeout", "label": "No response / timed out", "count": 4, "pct": 50.0},
+            {"key": "wrong_pin", "label": "Wrong PIN", "count": 1, "pct": 12.5},
+            {"key": "other", "label": "Other", "count": 1, "pct": 12.5}]}
+        (i,) = self.run_with(failure_rate=spike, failure_breakdown=causes)
+        self.assertEqual([b["key"] for b in i["breakdown"]], ["cancelled", "timeout", "wrong_pin", "other"])
+        self.assertEqual(i["facts"]["causes"], {"cancelled": 2, "timeout": 4, "wrong_pin": 1, "other": 1})
+        self.assertIn("4 no response / timed out, 2 cancelled by customer", i["body"])
+        self.assertIn("got no answer", i["tip"])  # timeouts dominate
+        self.assertEqual(i["breakdown_note"], "Other: insufficient funds 1")
+
     def test_sms_wallet_low_levels(self):
         (i,) = self.run_with(sms_summary={"wallet_configured": True, "wallet_units": 20.0, "period_days": 30})
         self.assertEqual((i["kind"], i["severity"], i["id"]), ("sms_wallet_low", "warning", "sms_wallet_low:warning"))
@@ -266,3 +281,18 @@ class InsightTests(SimpleTestCase):
             self.assertEqual(ids("technician"), ["a"])             # routers only
             self.assertEqual(ids("accountant"), ["b"])             # payments only
             self.assertEqual(ids("support"), [])                   # none of these
+
+
+class FailureClassifierTests(SimpleTestCase):
+    def test_codes_win_then_text(self):
+        from apps.ai_assistant.queries import classify_failure as c
+        self.assertEqual(c(1032), ("cancelled", ""))
+        self.assertEqual(c("1037"), ("timeout", ""))
+        self.assertEqual(c(1019), ("timeout", ""))
+        self.assertEqual(c(2001), ("wrong_pin", ""))
+        self.assertEqual(c(1), ("other", "Insufficient funds"))
+        self.assertEqual(c(None, "Request cancelled by user"), ("cancelled", ""))
+        self.assertEqual(c(None, "DS timeout user cannot be reached"), ("timeout", ""))
+        self.assertEqual(c(None, "The initiator information is invalid."), ("wrong_pin", ""))
+        self.assertEqual(c(None, "The balance is insufficient for the transaction"), ("other", "Insufficient funds"))
+        self.assertEqual(c("abc", ""), ("other", "Unknown or not reported"))

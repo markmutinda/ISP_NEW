@@ -452,10 +452,74 @@ def payment_health(days: int = 7) -> dict:
                                                 payment_date__gte=start).count()
     return {
         "period_days": days,
+        "failure_causes": failure_breakdown(start),
         "failed": rate["today_failed"],
         "attempts": rate["today_attempts"],
         "failure_rate_pct": rate["today_rate_pct"],
         "previous_failure_rate_pct": rate["baseline_rate_pct"],
         "stuck_pending_over_30min": pending_stuck,
         "top_failure_codes": [{"code": r["tuma_result_code"], "count": r["n"]} for r in causes],
+    }
+
+
+# --------------------------------------------------------------------------- failure causes
+# M-Pesa STK result codes grouped the way an ISP thinks about them. Codes win;
+# the gateway's description is the fallback when a code is missing.
+FAILURE_GROUPS = (
+    ("cancelled", "Cancelled by customer"),
+    ("timeout", "No response / timed out"),
+    ("wrong_pin", "Wrong PIN"),
+    ("other", "Other"),
+)
+_CODE_GROUP = {1032: "cancelled", 1037: "timeout", 1019: "timeout", 2001: "wrong_pin"}
+_OTHER_REASON = {
+    1: "Insufficient funds", 1001: "Another M-Pesa transaction in progress", 1025: "Prompt could not be sent",
+    17: "Rejected by M-Pesa (limit or rule)", 26: "M-Pesa system busy", 9999: "Prompt could not be sent",
+}
+
+
+def classify_failure(code, text: str = "") -> tuple[str, str]:
+    """(group, reason) for one failed payment."""
+    try:
+        code = int(code) if code not in (None, "") else None
+    except (TypeError, ValueError):
+        code = None
+    if code in _CODE_GROUP:
+        return _CODE_GROUP[code], ""
+    t = (text or "").lower()
+    if "cancel" in t:
+        return "cancelled", ""
+    if any(w in t for w in ("timeout", "timed out", "time out", "no response", "did not respond", "expired", "ds timeout")):
+        return "timeout", ""
+    if any(w in t for w in ("wrong pin", "invalid pin", "incorrect pin", "initiator information is invalid")):
+        return "wrong_pin", ""
+    if code in _OTHER_REASON:
+        return "other", _OTHER_REASON[code]
+    if "insufficient" in t or "balance" in t:
+        return "other", "Insufficient funds"
+    return "other", "Unknown or not reported"
+
+
+def failure_breakdown(since, until=None) -> dict:
+    """Failed payments since ``since`` grouped into cancelled / timed out / wrong PIN / other."""
+    m = _models()
+    qs = m["Payment"].objects.filter(status="FAILED", payment_date__gte=since)
+    if until is not None:
+        qs = qs.filter(payment_date__lt=until)
+    counts = {key: 0 for key, _ in FAILURE_GROUPS}
+    other: dict = {}
+    for code, desc, reason in qs.values_list("tuma_result_code", "tuma_result_desc", "failure_reason")[:5000]:
+        group, why = classify_failure(code, f"{desc or ''} {reason or ''}")
+        counts[group] += 1
+        if group == "other":
+            other[why] = other.get(why, 0) + 1
+    total = sum(counts.values())
+    return {
+        "total": total,
+        "groups": [
+            {"key": key, "label": label, "count": counts[key],
+             "pct": round(100 * counts[key] / total, 1) if total else 0.0}
+            for key, label in FAILURE_GROUPS
+        ],
+        "other_reasons": [{"reason": r, "count": n} for r, n in sorted(other.items(), key=lambda kv: -kv[1])[:4]],
     }

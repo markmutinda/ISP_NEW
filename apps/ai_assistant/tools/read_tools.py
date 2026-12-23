@@ -298,10 +298,11 @@ def _payment_health(ctx: ToolContext, args: dict) -> dict:
 register(Tool(
     name="get_payment_health", label="Payment health",
     description=("M-Pesa payment health for the last N days: failure rate compared with the period before, payments stuck in "
-                 "pending for over 30 minutes, and the most common failure causes in plain language."),
+                 "pending for over 30 minutes, failures grouped into cancelled by customer / no response (timed out) / "
+                 "wrong PIN / other (with the main other reasons), and the raw gateway codes in plain language."),
     parameters=_days_param("Period in days, 1-30", 7), rbac_path="/admin/payments", handler=_payment_health,
     output_allowlist=frozenset({"period_days", "failed", "attempts", "failure_rate_pct", "previous_failure_rate_pct",
-                                "stuck_pending_over_30min", "top_failure_codes"}),
+                                "stuck_pending_over_30min", "top_failure_codes", "failure_causes"}),
     row_limit=6,
 ))
 
