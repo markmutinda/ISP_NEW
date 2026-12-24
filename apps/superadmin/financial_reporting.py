@@ -4,7 +4,7 @@ from collections import defaultdict
 from datetime import date, datetime, time
 from decimal import Decimal
 
-from django.db.models import Q, Sum
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from django_tenants.utils import schema_context
 
@@ -147,6 +147,8 @@ class FinancialReportBuilder:
             },
             "forecast": self._forecast(),
             "expense_categories": self._expense_categories(),
+            # The cost mix for one account only; the page shows the one selected.
+            "expense_categories_by_account": {account: self._expense_categories(account) for account in ACCOUNTS},
             # Newest first, enough for each account's own list to reach back
             # past a busy month (the page filters by account).
             "recent_events": sorted(self.events, key=lambda item: item["occurred_at"], reverse=True)[:RECENT_EVENT_LIMIT],
@@ -396,15 +398,16 @@ class FinancialReportBuilder:
             ],
         }
 
-    def _expense_categories(self):
-        rows = (
-            PlatformExpenditure.objects.filter(
-                incurred_on__gte=self.start,
-                incurred_on__lte=self.end,
-                entry_type__in=(PlatformExpenditure.ENTRY_OPERATING_EXPENSE, PlatformExpenditure.ENTRY_BANK_FEE),
-            )
-            .values("category")
-            .annotate(total=Sum("amount"))
-            .order_by("-total")
+    def _expense_categories(self, account=None):
+        qs = PlatformExpenditure.objects.filter(
+            incurred_on__gte=self.start,
+            incurred_on__lte=self.end,
+            entry_type__in=(PlatformExpenditure.ENTRY_OPERATING_EXPENSE, PlatformExpenditure.ENTRY_BANK_FEE),
         )
-        return [{"category": row["category"], "total": money(row["total"])} for row in rows]
+        if account:
+            qs = qs.filter(ledger=account)
+        rows = qs.values("category").annotate(total=Sum("amount"), count=Count("id")).order_by("-total")
+        return [
+            {"category": row["category"], "total": money(row["total"]), "count": row["count"]}
+            for row in rows
+        ]
