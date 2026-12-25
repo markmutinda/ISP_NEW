@@ -1975,11 +1975,8 @@ mute 20
         
         try:
             api = mikrotik_api_module.MikrotikAPI(router)
-            if not api.connect():
-                raise Exception("Failed to connect to router")
-            
-            api.reboot_device()
-            api.disconnect()
+            if not api.reboot_device():
+                raise Exception("Reboot failed: router unreachable or command rejected")
             
             RouterEvent.objects.create(
                 router=router,

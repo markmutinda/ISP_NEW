@@ -1,7 +1,7 @@
 # ISP_NEW/apps/network/integrations/mikrotik_api.py
 from librouteros import connect
 from librouteros.query import Key
-from librouteros.exceptions import TrapError
+from librouteros.exceptions import TrapError, ConnectionClosed
 import logging
 from typing import Dict, List, Optional, Any
 import time
@@ -226,17 +226,17 @@ class MikrotikAPI:
     def reboot_device(self) -> bool:
         """Reboot Mikrotik device"""
         try:
-            if not self.connect(): return False
-            
-            # FIXED: Execute directly, don't list/print
+            if not self.connect():
+                return False
             try:
-                self.api.path('system')('reboot')
-            except (socket.error, socket.timeout):
-                # Valid outcome: Connection dies immediately on reboot
+                # librouteros commands are lazy: tuple() is what actually sends it
+                tuple(self.api.path('system')('reboot'))
+            except (ConnectionClosed, OSError):
+                # Router dropped the link while going down
                 pass
             return True
         except Exception as e:
-            logger.error(f"Failed to reboot device: {str(e)}")
+            logger.error(f"Failed to reboot {self.device.name}: {e}")
             return False
         finally:
             self.disconnect()
