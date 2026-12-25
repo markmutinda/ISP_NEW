@@ -208,7 +208,7 @@ class InitiateSubscriptionPaymentSerializer(serializers.Serializer):
     
     plan_id = serializers.CharField(required=True)
     payment_method = serializers.ChoiceField(
-        choices=['mpesa_stk', 'mpesa_paybill', 'bank_transfer'],
+        choices=['mpesa_stk', 'mpesa_paybill', 'bank_transfer', 'card'],
         default='mpesa_stk'
     )
     phone_number = serializers.CharField(

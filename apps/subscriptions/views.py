@@ -12,7 +12,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.core.cache import cache
 from django.db import transaction, connection
-from django.db.models import Sum, Count
+from django.db.models import Sum, Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django_tenants.utils import schema_context
@@ -858,6 +858,8 @@ class InitiateSubscriptionPaymentView(APIView):
         
         plan = serializer.validated_data['plan']
         payment_method = serializer.validated_data['payment_method']
+        if payment_method == 'card' and not (request.user.email or company.email):
+            return Response({'message': 'An email address is required for card checkout.'}, status=status.HTTP_400_BAD_REQUEST)
         billing_period = serializer.validated_data['billing_period']
         phone_number = serializer.validated_data.get('phone_number')
         amount_override = serializer.validated_data.get('amount')
@@ -975,6 +977,19 @@ class InitiateSubscriptionPaymentView(APIView):
         # Handle different payment methods
         if payment_method == 'mpesa_stk':
             return self._handle_stk_push(payment, phone_number, amount, plan)
+
+        elif payment_method == 'card':
+            from .card_payments import start_card_payment
+            from apps.shop.services.paystack import PaystackError
+            try:
+                url = start_card_payment(payment, request.user.email or company.email)
+                return Response({'status': 'pending', 'payment_id': str(payment.id), 'authorization_url': url})
+            except PaystackError as exc:
+                with schema_context('public'):
+                    payment.status = 'failed'
+                    payment.failure_reason = str(exc)
+                    payment.save(update_fields=['status', 'failure_reason'])
+                return Response({'message': str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
         
         elif payment_method == 'mpesa_paybill':
             return self._handle_paybill(payment, amount, company)
@@ -1164,18 +1179,15 @@ class SubscriptionPaymentViewSet(FreshBillingResponseMixin, viewsets.ReadOnlyMod
     @action(detail=False, methods=['get'], url_path='latest-pending')
     def latest_pending(self, request):
         """
-        Return the tenant's newest active STK payment so the guard can resume
+        Return the tenant's newest active online payment so the guard can resume
         polling after a browser refresh.
         """
         cutoff = timezone.now() - timedelta(hours=24)
         payment = (
             self.get_queryset()
-            .filter(
-                status__in=['pending', 'processing'],
-                payhero_checkout_id__isnull=False,
-                created_at__gte=cutoff,
-            )
-            .exclude(payhero_checkout_id='')
+            .filter(status__in=['pending', 'processing'], created_at__gte=cutoff)
+            .filter((Q(payhero_checkout_id__isnull=False) & ~Q(payhero_checkout_id='')) |
+                    (Q(paystack_reference__isnull=False) & ~Q(paystack_reference='')))
             .order_by('-created_at')
             .first()
         )
@@ -1192,6 +1204,9 @@ class SubscriptionPaymentViewSet(FreshBillingResponseMixin, viewsets.ReadOnlyMod
         every frontend poll.
         """
         try:
+            if payment.payment_method == 'card':
+                from .card_payments import reconcile_card_payment
+                return reconcile_card_payment(payment)
             payment, _meta = reconcile_subscription_payment_from_gateway(payment, throttle_seconds=8)
         except Exception:
             logger.exception("Failed completing subscription payment %s from STK query", payment.id)

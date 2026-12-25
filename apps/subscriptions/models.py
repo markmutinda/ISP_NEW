@@ -696,6 +696,7 @@ class SubscriptionPayment(models.Model):
     
     # Bank Transfer specific
     bank_reference = models.CharField(max_length=100, blank=True, null=True)
+    paystack_reference = models.CharField(max_length=120, blank=True, null=True, unique=True)
     
     # Status
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')

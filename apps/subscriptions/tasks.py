@@ -1781,6 +1781,8 @@ def reconcile_pending_subscription_stk_payments(max_age_hours=24, min_age_second
     delayed, dropped, or acknowledged before activation completed.
     """
     from .payment_recovery import reconcile_subscription_payment_from_gateway
+    from .card_payments import reconcile_card_payment
+    from django.db.models import Q
 
     now = timezone.now()
     oldest = now - timedelta(hours=max_age_hours)
@@ -1790,11 +1792,11 @@ def reconcile_pending_subscription_stk_payments(max_age_hours=24, min_age_second
         .select_related('subscription__company', 'subscription__plan')
         .filter(
             status__in=['pending', 'processing'],
-            payhero_checkout_id__isnull=False,
             created_at__gte=oldest,
             created_at__lte=newest,
         )
-        .exclude(payhero_checkout_id='')
+        .filter((Q(payment_method='mpesa_stk', payhero_checkout_id__isnull=False) & ~Q(payhero_checkout_id='')) |
+                (Q(payment_method='card', paystack_reference__isnull=False) & ~Q(paystack_reference='')))
         .order_by('created_at')[:limit]
     )
 
@@ -1803,7 +1805,11 @@ def reconcile_pending_subscription_stk_payments(max_age_hours=24, min_age_second
         try:
             before_status = payment.status
             before_activation = payment.activation_applied_at
-            payment, meta = reconcile_subscription_payment_from_gateway(payment, throttle_seconds=0)
+            if payment.payment_method == 'card':
+                payment = reconcile_card_payment(payment)
+                meta = {'checked': True}
+            else:
+                payment, meta = reconcile_subscription_payment_from_gateway(payment, throttle_seconds=0)
             if not meta.get('checked'):
                 skipped += 1
                 continue
