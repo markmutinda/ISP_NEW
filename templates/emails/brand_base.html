@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block email_title %}Netily{% endblock %}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#eef4fc;font-family:Arial,Helvetica,sans-serif;color:#172b4d;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">{% block preheader %}A message from Netily{% endblock %}</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#eef4fc;">
+    <tr><td align="center" style="padding:28px 12px;">
+      <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;background-color:#ffffff;border:1px solid #d9e5f5;border-radius:16px;overflow:hidden;">
+        <tr><td style="background-color:#123b83;padding:24px 28px;border-bottom:4px solid #38bdf8;">
+          <table role="presentation" cellspacing="0" cellpadding="0"><tr>
+            <td valign="middle" style="padding-right:12px;"><img src="{% if email_logo_url %}{{ email_logo_url }}{% else %}https://netily.co.ke/brand/internetily-mark-white.png{% endif %}" width="12" height="40" alt="" style="display:block;border:0;width:12px;height:40px;"></td>
+            <td valign="middle" style="font-size:25px;font-weight:700;letter-spacing:-0.8px;color:#ffffff;">Netily</td>
+          </tr></table>
+        </td></tr>
+        <tr><td style="padding:30px 28px 28px;">
+          <p style="margin:0 0 9px;color:#2563eb;font-size:11px;letter-spacing:1.6px;font-weight:700;text-transform:uppercase;">{% block eyebrow %}Netily update{% endblock %}</p>
+          <h1 style="margin:0 0 20px;font-size:28px;line-height:1.2;color:#123366;">{% block heading %}Account update{% endblock %}</h1>
+          {% block content %}{% endblock %}
+        </td></tr>
+        <tr><td style="padding:20px 28px;background-color:#f3f7fd;border-top:1px solid #dbe7f5;color:#526581;font-size:12px;line-height:1.6;">
+          <strong style="color:#17478f;">Netily Support</strong><br>
+          ISP management, simplified.<br>
+          This is an automated message from Netily.
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

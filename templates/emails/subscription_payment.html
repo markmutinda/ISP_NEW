@@ -1,0 +1,23 @@
+{% extends "emails/brand_base.html" %}
+{% block email_title %}{{ title }}{% endblock %}
+{% block preheader %}Your subscription payment has been received. View your receipt details.{% endblock %}
+{% block eyebrow %}Subscription receipt{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block content %}
+<p style="margin:0 0 20px;font-size:16px;line-height:1.6;color:#405574;">Your Netily subscription payment has been received. Thank you for your payment.</p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#eff6ff;border:1px solid #c8dcfa;border-radius:12px;">
+  <tr><td style="padding:20px 20px 16px;">
+    <p style="margin:0 0 5px;font-size:12px;color:#375b8e;font-weight:700;letter-spacing:1px;">AMOUNT RECEIVED</p>
+    <p style="margin:0;font-size:32px;line-height:1.2;font-weight:700;color:#174ea6;">KES {{ amount }}</p>
+  </td></tr>
+  <tr><td style="padding:0 20px 16px;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:14px;line-height:1.5;">
+      <tr><td style="padding:10px 0;border-top:1px solid #c8dcfa;color:#526581;">Invoice</td><td align="right" style="padding:10px 0;border-top:1px solid #c8dcfa;color:#172b4d;font-weight:700;word-break:break-word;">{{ invoice_number }}</td></tr>
+      <tr><td style="padding:10px 0;border-top:1px solid #c8dcfa;color:#526581;">Receipt</td><td align="right" style="padding:10px 0;border-top:1px solid #c8dcfa;color:#172b4d;font-weight:700;">{{ receipt_number }}</td></tr>
+      <tr><td style="padding:10px 0;border-top:1px solid #c8dcfa;color:#526581;">Paid at</td><td align="right" style="padding:10px 0;border-top:1px solid #c8dcfa;color:#172b4d;font-weight:700;">{{ paid_at }}</td></tr>
+      {% if balance %}<tr><td style="padding:10px 0;border-top:1px solid #c8dcfa;color:#526581;">Remaining balance</td><td align="right" style="padding:10px 0;border-top:1px solid #c8dcfa;color:#172b4d;font-weight:700;">KES {{ balance }}</td></tr>{% endif %}
+    </table>
+  </td></tr>
+</table>
+<p style="margin:22px 0 0;font-size:15px;line-height:1.6;color:#405574;">{{ status_message }}</p>
+{% endblock %}

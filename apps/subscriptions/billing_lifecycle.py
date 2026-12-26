@@ -457,6 +457,20 @@ def notify_telegram_subscription_payment(payment, invoice=None):
         logger.warning("Telegram subscription payment alert failed: %s", exc)
 
 
+def render_subscription_receipt(*, title, amount, invoice, receipt_number, paid_at, status_message, balance=None):
+    from django.template.loader import render_to_string
+
+    return render_to_string("emails/subscription_payment.html", {
+        "title": title,
+        "amount": f"{amount:,.2f}",
+        "invoice_number": invoice.invoice_number,
+        "receipt_number": receipt_number,
+        "paid_at": paid_at.strftime("%Y-%m-%d %H:%M"),
+        "balance": f"{balance:,.2f}" if balance is not None else None,
+        "status_message": status_message,
+    })
+
+
 def notify_subscription_payment_received(tenant, payment, invoice):
     """Send email + in-app receipt feedback to tenant admins after payment success."""
     subject = f"Payment received - {invoice.invoice_number}"
@@ -485,7 +499,11 @@ def notify_subscription_payment_received(tenant, payment, invoice):
                     subject=subject,
                     recipient=admin.email,
                     plain_message=message,
-                    html_message=message.replace("\n", "<br>"),
+                    html_message=render_subscription_receipt(
+                        title="Payment received", amount=amount, invoice=invoice,
+                        receipt_number=receipt_number, paid_at=paid_at,
+                        status_message="Your account is active. Thank you for keeping your Netily subscription current.",
+                    ),
                 )
 
             notification = Notification.objects.create(
@@ -534,7 +552,11 @@ def notify_subscription_partial_payment_received(tenant, payment, invoice):
                     subject=subject,
                     recipient=admin.email,
                     plain_message=message,
-                    html_message=message.replace("\n", "<br>"),
+                    html_message=render_subscription_receipt(
+                        title="Partial payment received", amount=amount, invoice=invoice,
+                        receipt_number=receipt_number, paid_at=paid_at, balance=balance,
+                        status_message="Your account will reactivate once the remaining invoice balance is settled.",
+                    ),
                 )
 
             notification = Notification.objects.create(

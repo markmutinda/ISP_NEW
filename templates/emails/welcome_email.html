@@ -1,33 +1,25 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="utf-8" />
-    <title>Welcome to {{ company.name }} on Netily</title>
-</head>
-<body style="font-family: Arial, sans-serif; color: #1f2937; line-height: 1.6;">
-    <p>Hi {{ user.first_name }},</p>
-
-    <p>Welcome to <strong>{{ company.name }}</strong>. Your tenant workspace is ready.</p>
-
-    <p><strong>Login URL:</strong><br />
-    <a href="{{ subdomain_url }}">{{ subdomain_url }}</a></p>
-
-    <p><strong>Username:</strong> {{ username }}<br />
-    <strong>Temporary Password:</strong> {{ password }}</p>
-
-    <p>For security, please sign in and change your password immediately after first login.</p>
-
-    <p>Your trial access is active until <strong>{{ expiry }}</strong>.</p>
-
-    <p><strong>New tenant setup walkthrough</strong><br />
-    When you first sign in, Netily will offer an optional guided setup for your router, plans, payment method, and SMS notifications.</p>
-
-    <p>You can also follow the setup video at your own pace:<br />
-    <a href="{{ setup_video_url }}">Watch the Netily setup video on YouTube</a></p>
-
-    <p>If you did not request this account, reply to this email and our team will help.</p>
-
-    <p>Regards,<br />
-    Netily Team</p>
-</body>
-</html>
+{% extends "emails/brand_base.html" %}
+{% block email_title %}Welcome to {{ company.name }} on Netily{% endblock %}
+{% block preheader %}Your Netily workspace is ready.{% endblock %}
+{% block eyebrow %}Workspace welcome{% endblock %}
+{% block heading %}Welcome to Netily{% endblock %}
+{% block content %}
+<p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#405574;">Hi {{ user.first_name }},</p>
+<p style="margin:0 0 20px;font-size:16px;line-height:1.6;color:#405574;">Your <strong>{{ company.name }}</strong> workspace is ready. Here are your login details.</p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#eff6ff;border:1px solid #c8dcfa;border-radius:12px;">
+  <tr><td style="padding:18px 20px;font-size:14px;line-height:1.7;color:#172b4d;word-break:break-word;">
+    <strong style="color:#174ea6;">Login details</strong><br>
+    <strong>Username:</strong> {{ username }}<br>
+    <strong>Temporary password:</strong> {{ password }}
+  </td></tr>
+</table>
+<p style="margin:20px 0;font-size:15px;line-height:1.6;color:#405574;">For security, please sign in and change your password immediately after first login.</p>
+<table role="presentation" cellspacing="0" cellpadding="0"><tr><td style="background-color:#2563eb;border-radius:8px;">
+  <a href="{{ subdomain_url }}" style="display:inline-block;padding:13px 22px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;">Open your workspace</a>
+</td></tr></table>
+<p style="margin:14px 0;font-size:13px;line-height:1.6;color:#526581;word-break:break-word;">Login URL: <a href="{{ subdomain_url }}" style="color:#174ea6;">{{ subdomain_url }}</a></p>
+<p style="margin:20px 0 12px;font-size:15px;line-height:1.6;color:#405574;">Your trial access is active until <strong>{{ expiry }}</strong>.</p>
+<p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#405574;"><strong>New tenant setup walkthrough</strong><br>When you first sign in, Netily will offer an optional guided setup for your router, plans, payment method, and SMS notifications.</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#405574;">You can also <a href="{{ setup_video_url }}" style="color:#174ea6;font-weight:700;">watch the Netily setup video</a> at your own pace.</p>
+<p style="margin:0;font-size:14px;line-height:1.6;color:#526581;">If you did not request this account, reply to this email and our team will help.</p>
+{% endblock %}
