@@ -9,6 +9,8 @@ from .notification_contact_views import NotificationContactDetailView, Notificat
 from .views_support import SupportChatDemoView, TenantSupportChatCurrentView, TenantSupportChatMessagesView
 from .payment_method_pin_views import (
     PaymentMethodPinChangeView,
+    PaymentMethodPinResetConfirmView,
+    PaymentMethodPinResetRequestView,
     PaymentMethodPinSetupView,
     PaymentMethodPinStatusView,
     PaymentMethodPinVerifyView,
@@ -78,6 +80,8 @@ urlpatterns = [
     path('auth/payment-method-pin/setup/', PaymentMethodPinSetupView.as_view(), name='payment-method-pin-setup'),
     path('auth/payment-method-pin/verify/', PaymentMethodPinVerifyView.as_view(), name='payment-method-pin-verify'),
     path('auth/payment-method-pin/change/', PaymentMethodPinChangeView.as_view(), name='payment-method-pin-change'),
+    path('auth/payment-method-pin/reset/request/', PaymentMethodPinResetRequestView.as_view(), name='payment-method-pin-reset-request'),
+    path('auth/payment-method-pin/reset/confirm/', PaymentMethodPinResetConfirmView.as_view(), name='payment-method-pin-reset-confirm'),
     
     # Tenant lead management and public lead capture
     path('leads/', views.TenantLeadListView.as_view(), name='tenant-leads'),

@@ -388,7 +388,7 @@ class OTPService:
             "otp_code": otp.code,
             "expires_minutes": int(getattr(settings, "OTP_EXPIRY_MINUTES", 10)),
             "purpose": otp.get_purpose_display(),
-            "company_name": getattr(user, "company_name", "Netily") or "Netily",
+            "company_name": getattr(user, "company_name", "Internetily") or "Internetily",
         }
         html_message = render_to_string("emails/otp_verification.html", context)
         plain_message = strip_tags(html_message)
@@ -406,7 +406,7 @@ class OTPService:
                     json={
                         "from": resend_from,
                         "to": [user.email],
-                        "subject": "Your Netily verification code",
+                        "subject": "Your Internetily verification code",
                         "html": html_message,
                         "text": plain_message,
                     },
@@ -420,7 +420,7 @@ class OTPService:
         email_timeout = int(getattr(settings, "EMAIL_TIMEOUT", 10) or 10)
         connection = get_connection(timeout=email_timeout)
         send_mail(
-            subject="Your Netily verification code",
+            subject="Your Internetily verification code",
             message=plain_message,
             from_email=settings.DEFAULT_FROM_EMAIL,
             recipient_list=[user.email],
