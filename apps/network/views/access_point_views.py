@@ -29,10 +29,6 @@ class AccessPointViewSet(viewsets.ModelViewSet):
             qs = qs.filter(router_id=router_id)
         return qs
 
-    def perform_destroy(self, instance):
-        instance.is_active = False
-        instance.save(update_fields=['is_active'])
-
     @action(detail=False, methods=['post'], url_path='bulk-position')
     def bulk_position(self, request):
         """Body: [{id, pos_x, pos_y, parent}, ...] — single round-trip layout save."""
