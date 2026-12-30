@@ -1,7 +1,7 @@
 """
 Holiday (seasonal) theme scheduling for the customer-facing portals.
 
-A tenant keeps their regular theme and can book a holiday theme (e.g. Christmas)
+A tenant keeps their regular theme and can book a holiday theme (Christmas or New Year)
 for a date window. While today is inside the window the holiday theme is served;
 before and after it the regular theme is. Dates are inclusive and use the server's
 local date (settings.TIME_ZONE), so the switch happens at local midnight.
@@ -11,9 +11,15 @@ from datetime import date
 from django.utils import timezone
 
 # Theme ids that are holiday themes (validated on save)
-HOTSPOT_HOLIDAY_TEMPLATES = {23, 24}          # Advent Calendar, Silent Night
-PPPOE_HOLIDAY_THEMES = {'yuletide', 'snowfall'}
-HOLIDAY_PRESETS = {'holiday-season', 'december', 'christmas-week', 'open', 'custom', ''}
+# Christmas: 23 Advent Calendar, 24 Silent Night. New Year: 25 Midnight Countdown, 26 Resolutions.
+HOTSPOT_HOLIDAY_TEMPLATES = {23, 24, 25, 26}
+# Christmas: Yuletide, Snowfall. New Year: Midnight Gala, New Dawn.
+PPPOE_HOLIDAY_THEMES = {'yuletide', 'snowfall', 'midnight-gala', 'new-dawn'}
+HOLIDAY_PRESETS = {
+    'holiday-season', 'december', 'christmas-week',          # Christmas
+    'new-year-week', 'new-years-eve', 'first-week',          # New Year
+    'open', 'custom', '',
+}
 
 
 def _as_date(value):

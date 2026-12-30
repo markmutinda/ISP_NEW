@@ -807,7 +807,10 @@ class GlobalSystemSettingsSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Choose a supported appearance font.")
         return normalized
 
-    VALID_CUSTOMER_PORTAL_THEMES = {"classic", "midnight", "sunrise", "forest", "aurora", "yuletide", "snowfall"}
+    VALID_CUSTOMER_PORTAL_THEMES = {
+        "classic", "midnight", "sunrise", "forest", "aurora",
+        "yuletide", "snowfall", "midnight-gala", "new-dawn",
+    }
 
     def validate_customer_portal_theme(self, value):
         normalized = (value or "classic").strip().lower()
@@ -819,7 +822,7 @@ class GlobalSystemSettingsSerializer(serializers.ModelSerializer):
         from apps.core.seasonal import PPPOE_HOLIDAY_THEMES
         normalized = (value or "").strip().lower()
         if normalized and normalized not in PPPOE_HOLIDAY_THEMES:
-            raise serializers.ValidationError("Choose a holiday theme (Yuletide or Snowfall).")
+            raise serializers.ValidationError("Choose a holiday theme (Yuletide, Snowfall, Midnight Gala or New Dawn).")
         return normalized
 
     def validate(self, attrs):

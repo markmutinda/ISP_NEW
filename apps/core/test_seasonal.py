@@ -57,3 +57,25 @@ class CaptivePayloadTests(SimpleTestCase):
         self.assertNotIn('holiday', out['portal_config'])
         # the cached payload itself is never mutated
         self.assertIn('holiday', payload['portal_config'])
+
+
+class NewYearThemeTests(SimpleTestCase):
+    """The New Year themes book and resolve exactly like the Christmas ones."""
+
+    def test_new_year_ids_are_holiday_themes(self):
+        self.assertTrue({25, 26} <= seasonal.HOTSPOT_HOLIDAY_TEMPLATES)
+        self.assertTrue({'midnight-gala', 'new-dawn'} <= seasonal.PPPOE_HOLIDAY_THEMES)
+        self.assertTrue({'new-year-week', 'new-years-eve', 'first-week'} <= seasonal.HOLIDAY_PRESETS)
+
+    def test_new_year_week_resolves_over_midnight(self):
+        r = lambda d: seasonal.resolve_theme('classic', 'midnight-gala', date(2026, 12, 29), date(2027, 1, 4), d)
+        self.assertEqual(r(date(2026, 12, 28)), 'classic')
+        self.assertEqual(r(date(2026, 12, 31)), 'midnight-gala')
+        self.assertEqual(r(date(2027, 1, 1)), 'midnight-gala')
+        self.assertEqual(r(date(2027, 1, 5)), 'classic')
+
+    def test_portal_serializer_accepts_new_year_themes(self):
+        from apps.core.serializers import GlobalSystemSettingsSerializer as S
+        s = S()
+        self.assertEqual(s.validate_customer_portal_theme('New-Dawn'), 'new-dawn')
+        self.assertEqual(s.validate_customer_portal_holiday_theme('midnight-gala'), 'midnight-gala')

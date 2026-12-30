@@ -249,14 +249,14 @@ class RouterSerializer(serializers.ModelSerializer):
                     {"ip_address": "A router with this IP address already exists in this company."}
                 )
 
-        # Holiday theme: a Christmas template (list/grid encodings allowed) with a valid window
+        # Holiday theme: a Christmas or New Year template (list/grid encodings allowed) with a valid window
         if {'holiday_template_id', 'holiday_start', 'holiday_end'} & set(data):
             from apps.core.seasonal import HOTSPOT_HOLIDAY_TEMPLATES, validate_window
             inst = self.instance
             tpl = data.get('holiday_template_id', getattr(inst, 'holiday_template_id', None))
             if tpl:
                 if int(tpl) % 100 not in HOTSPOT_HOLIDAY_TEMPLATES:
-                    raise serializers.ValidationError({'holiday_template_id': 'Choose a Christmas theme.'})
+                    raise serializers.ValidationError({'holiday_template_id': 'Choose a holiday theme (Christmas or New Year).'})
                 error = validate_window(data.get('holiday_start', getattr(inst, 'holiday_start', None)),
                                         data.get('holiday_end', getattr(inst, 'holiday_end', None)))
                 if error:

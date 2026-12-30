@@ -754,7 +754,7 @@ class GlobalSystemSettings(models.Model):
     # Appearance Settings
     appearance_font = models.CharField(max_length=40, default='outfit', blank=True)
 
-    # Customer (PPPoE) portal theme preset: classic | midnight | sunrise | forest | aurora | yuletide | snowfall
+    # Customer (PPPoE) portal theme preset: classic | midnight | sunrise | forest | aurora | yuletide | snowfall | midnight-gala | new-dawn
     customer_portal_theme = models.CharField(max_length=32, default='classic', blank=True)
     # Holiday theme booked for a date window; customer_portal_theme shows outside it
     customer_portal_holiday_theme = models.CharField(max_length=32, blank=True, default='')
