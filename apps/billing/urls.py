@@ -52,6 +52,7 @@ from .views.webhook_views import (
 # iotec URLs (Uganda mobile money)
 # ==========================
 from .views.iotec_views import IotecConfigurationViewSet
+from .views.azampay_views import AzamPayConfigurationViewSet
 
 # ==========================
 # Tuma URLs (New Payment Gateway)
@@ -126,6 +127,7 @@ router.register(r'mpesa-transactions', MpesaTransactionViewSet, basename='mpesa-
 
 # iotec Configuration URLs
 router.register(r'iotec-config', IotecConfigurationViewSet, basename='iotec-config')
+router.register(r'azampay-config', AzamPayConfigurationViewSet, basename='azampay-config')
 
 # Voucher URLs
 router.register(r'voucher-batches', VoucherBatchViewSet, basename='voucher-batch')

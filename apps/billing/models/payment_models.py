@@ -748,10 +748,36 @@ class IotecConfiguration(AuditMixin):
         cache.delete(self.token_cache_key)   # credentials may have changed
 
 
+class AzamPayConfiguration(AuditMixin):
+    schema_name = models.SlugField(max_length=63, editable=False)
+    app_name = models.CharField(max_length=255)
+    client_id = models.CharField(max_length=255)
+    client_secret_encrypted = models.TextField()
+    api_key_encrypted = models.TextField(blank=True)
+    is_sandbox = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=False)
+
+    class Meta:
+        indexes = [models.Index(fields=['schema_name', 'is_active'], name='billing_aza_schema_84b82c_idx')]
+
+    def set_secret(self, value, field):
+        setattr(self, field + '_encrypted', _iotec_fernet().encrypt(value.encode()).decode())
+
+    def get_secret(self, field):
+        value = getattr(self, field + '_encrypted', '')
+        if not value:
+            return ''
+        try:
+            return _iotec_fernet().decrypt(value.encode()).decode()
+        except (InvalidToken, ValueError):
+            return ''
+
+
 # ==================== InvoiceItemPayment Model (UPDATED - PayHero Removed) ====================
 
 class InvoiceItemPayment(models.Model):
     METHOD_TYPES = [
+        ('AZAMPAY_MOMO', 'AzamPay Mobile Money (TZ)'),
         ('IOTEC_MOMO', 'iotec Mobile Money (UG)'),
         ('MPESA_STK', 'M-Pesa STK Push'),
         ('MPESA_TILL', 'M-Pesa Till'),
@@ -804,6 +830,11 @@ class InvoiceItemPayment(models.Model):
         null=True,
         blank=True,
         related_name='payment_methods'
+    )
+
+    azampay_configuration = models.ForeignKey(
+        'billing.AzamPayConfiguration', on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='payment_methods',
     )
 
     iotec_configuration = models.ForeignKey(
